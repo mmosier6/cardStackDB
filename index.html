@@ -502,6 +502,10 @@
       </div>
       <input id="checklist-csv-file" type="file" accept=".csv,text/csv" class="w-full theme-input border rounded-lg p-2" />
       <p id="checklist-upload-status" class="text-[11px] theme-text-muted">Select a CSV file to upload.</p>
+      <div id="checklist-column-mapper" class="hidden theme-surface-alt border theme-border rounded-lg p-3 space-y-2.5">
+        <div class="text-[10px] uppercase tracking-wider theme-text-muted font-semibold">Match CSV Columns</div>
+        <div id="checklist-mapper-fields" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+      </div>
       <div class="flex justify-end gap-2 pt-2">
         <button id="btn-cancel-checklist-modal" type="button" class="px-3 py-1.5 rounded-lg border theme-border">Close</button>
         <button id="btn-confirm-checklist-upload" type="button" class="px-4 py-1.5 rounded-lg bg-blue-600 text-white font-semibold">Save</button>
@@ -1668,31 +1672,110 @@
 
     // Checklist / Parallels Upload Modal
     const clModal = document.getElementById('checklist-modal');
+    const clMapper = document.getElementById('checklist-column-mapper');
+    const clMapperFields = document.getElementById('checklist-mapper-fields');
+    let checklistCsvHeaders = [];
+
+    const guessCsvHeader = (headers, patterns) => {
+      for (const p of patterns) {
+        const match = headers.find(h => p.test(h));
+        if (match) return match;
+      }
+      return '';
+    };
+
+    const renderChecklistColumnMapper = () => {
+      if (!checklistCsvHeaders.length || !pendingCsvRows.length) {
+        clMapper.classList.add('hidden');
+        clMapperFields.innerHTML = '';
+        return;
+      }
+      const fields = uploadMode === 'checklist'
+        ? [
+            { key: 'cardNumber', label: 'Card #', patterns: [/^card\s*#?$/i, /^#$/, /number/i, /num/i] },
+            { key: 'player', label: 'Player', patterns: [/player/i, /name/i, /subject/i] },
+            { key: 'team', label: 'Team', patterns: [/team/i, /club/i] },
+            { key: 'rc', label: 'RC (Optional)', patterns: [/^rc$/i, /rookie/i] }
+          ]
+        : [
+            { key: 'name', label: 'Parallel Name', patterns: [/parallel/i, /variation/i, /color/i, /name/i, /type/i] },
+            { key: 'printRun', label: 'Print Run (Optional)', patterns: [/print\s*run/i, /numbered/i, /serial/i, /qty/i, /run/i] }
+          ];
+
+      const optionsHtml = ['<option value="">— Skip / None —</option>']
+        .concat(checklistCsvHeaders.map(h => `<option value="${escapeHtml(h)}">${escapeHtml(h)}</option>`))
+        .join('');
+
+      clMapperFields.innerHTML = fields.map(f => {
+        const guessed = guessCsvHeader(checklistCsvHeaders, f.patterns);
+        return `
+          <div>
+            <label class="block text-[10px] uppercase tracking-wider theme-text-muted mb-1">${escapeHtml(f.label)}</label>
+            <select data-map-field="${escapeHtml(f.key)}" class="cl-map-select w-full theme-input border rounded-md px-2 py-1.5 text-[11px]">
+              ${optionsHtml}
+            </select>
+          </div>
+        `;
+      }).join('');
+
+      fields.forEach(f => {
+        const guessed = guessCsvHeader(checklistCsvHeaders, f.patterns);
+        const sel = clMapperFields.querySelector(`[data-map-field="${f.key}"]`);
+        if (sel && guessed) sel.value = guessed;
+      });
+      clMapper.classList.remove('hidden');
+    };
+
+    const syncUploadModeTabs = () => {
+      const isChecklist = uploadMode === 'checklist';
+      document.getElementById('tab-upload-checklist').className = `flex-1 py-1.5 rounded-lg font-semibold ${isChecklist ? 'bg-blue-600 text-white' : 'border theme-border theme-text-secondary'}`;
+      document.getElementById('tab-upload-parallels').className = `flex-1 py-1.5 rounded-lg font-semibold ${!isChecklist ? 'bg-blue-600 text-white' : 'border theme-border theme-text-secondary'}`;
+      renderChecklistColumnMapper();
+    };
+
     document.getElementById('btn-open-checklist-modal').addEventListener('click', () => {
       uploadMode = 'checklist';
-      document.getElementById('tab-upload-checklist').className = 'flex-1 py-1.5 rounded-lg bg-blue-600 text-white font-semibold';
-      document.getElementById('tab-upload-parallels').className = 'flex-1 py-1.5 rounded-lg border theme-border theme-text-secondary font-semibold';
       document.getElementById('checklist-set-name').value = currentSet !== 'all' ? currentSet : '';
-      pendingCsvRows = []; clModal.classList.remove('hidden');
+      document.getElementById('checklist-csv-file').value = '';
+      document.getElementById('checklist-upload-status').textContent = 'Select a CSV file to upload.';
+      pendingCsvRows = [];
+      checklistCsvHeaders = [];
+      syncUploadModeTabs();
+      clModal.classList.remove('hidden');
     });
-    document.getElementById('tab-upload-checklist').addEventListener('click', () => { uploadMode = 'checklist'; document.getElementById('tab-upload-checklist').className = 'flex-1 py-1.5 rounded-lg bg-blue-600 text-white font-semibold'; document.getElementById('tab-upload-parallels').className = 'flex-1 py-1.5 rounded-lg border theme-border theme-text-secondary font-semibold'; });
-    document.getElementById('tab-upload-parallels').addEventListener('click', () => { uploadMode = 'parallels'; document.getElementById('tab-upload-parallels').className = 'flex-1 py-1.5 rounded-lg bg-blue-600 text-white font-semibold'; document.getElementById('tab-upload-checklist').className = 'flex-1 py-1.5 rounded-lg border theme-border theme-text-secondary font-semibold'; });
+    document.getElementById('tab-upload-checklist').addEventListener('click', () => { uploadMode = 'checklist'; syncUploadModeTabs(); });
+    document.getElementById('tab-upload-parallels').addEventListener('click', () => { uploadMode = 'parallels'; syncUploadModeTabs(); });
     document.getElementById('btn-close-checklist-modal').addEventListener('click', () => clModal.classList.add('hidden'));
     document.getElementById('btn-cancel-checklist-modal').addEventListener('click', () => clModal.classList.add('hidden'));
     document.getElementById('checklist-csv-file').addEventListener('change', async (e) => {
       const f = e.target.files?.[0]; if (!f) return;
       pendingCsvRows = parseCsv(await f.text());
-      document.getElementById('checklist-upload-status').textContent = `Loaded ${pendingCsvRows.length} rows from ${f.name}.`;
+      checklistCsvHeaders = pendingCsvRows.length ? Object.keys(pendingCsvRows[0]) : [];
+      document.getElementById('checklist-upload-status').textContent = `Loaded ${pendingCsvRows.length} rows from ${f.name}. Match your columns below.`;
+      renderChecklistColumnMapper();
     });
     document.getElementById('btn-confirm-checklist-upload').addEventListener('click', () => {
       const setName = document.getElementById('checklist-set-name').value.trim();
       if (!setName || !pendingCsvRows.length) return;
+      const getMappedVal = (row, fieldKey) => {
+        const sel = clMapperFields.querySelector(`[data-map-field="${fieldKey}"]`);
+        const col = sel ? sel.value : '';
+        return col ? String(row[col] ?? '').trim() : '';
+      };
       if (uploadMode === 'checklist') {
-        checklists[setName] = pendingCsvRows.map(r => ({ cardNumber: r['card #'] || r.cardnumber || r.number || '', player: r.player || '', team: r.team || '', rc: /^(1|true|yes|y)$/i.test(r.rc || '') }));
+        checklists[setName] = pendingCsvRows.map(r => ({
+          cardNumber: getMappedVal(r, 'cardNumber'),
+          player: getMappedVal(r, 'player'),
+          team: getMappedVal(r, 'team'),
+          rc: /^(1|true|yes|y)$/i.test(getMappedVal(r, 'rc'))
+        }));
         saveJson(CHECKLIST_KEY, checklists);
         db.saveChecklist(setName, checklists[setName]);
       } else {
-        parallelsBySet[setName] = pendingCsvRows.map(r => ({ name: r.parallel || r.name || '', printRun: r['print run'] || r.printrun || '' })).filter(p => p.name);
+        parallelsBySet[setName] = pendingCsvRows.map(r => ({
+          name: getMappedVal(r, 'name'),
+          printRun: getMappedVal(r, 'printRun')
+        })).filter(p => p.name);
         saveJson(PARALLEL_KEY, parallelsBySet);
         db.saveParallels(setName, parallelsBySet[setName]);
       }
