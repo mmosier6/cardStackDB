@@ -1042,6 +1042,7 @@
               <input id="detail-img-url" type="url" value="${escapeHtml(imgUrl || '')}" placeholder="Paste ${activeImageSide} image URL..." class="flex-1 min-w-0 theme-input border rounded-lg px-2 py-1 text-[11px]" />
               <button id="btn-set-img-url" type="button" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-medium">Set</button>
             </div>
+            <p id="detail-img-status" class="hidden text-[10px] theme-text-muted"></p>
             <label class="block w-full text-center py-1.5 rounded-lg border border-dashed theme-border text-[11px] font-medium theme-text-secondary cursor-pointer">
               Upload ${activeImageSide === 'front' ? 'Front' : 'Back'} Image File
               <input id="img-file-input" type="file" accept="image/*" class="hidden" />
@@ -1129,10 +1130,49 @@
       };
       document.getElementById('btn-open-detail-lightbox')?.addEventListener('click', openLb);
       if (imgUrl) document.getElementById('detail-img-preview-box')?.addEventListener('click', openLb);
-      document.getElementById('btn-set-img-url')?.addEventListener('click', () => {
+      document.getElementById('btn-set-img-url')?.addEventListener('click', async () => {
         const val = document.getElementById('detail-img-url').value.trim();
-        if (activeImageSide === 'front') card.frontImage = val; else card.backImage = val;
-        saveJson(STORAGE_KEY, cards); db.updateCard(card); renderDetailPanel();
+        const statusEl = document.getElementById('detail-img-status');
+        const setStatus = (msg, isError = false) => {
+          if (!statusEl) return;
+          statusEl.textContent = msg;
+          statusEl.className = `text-[10px] ${isError ? 'text-amber-600' : 'text-emerald-600'}`;
+          statusEl.classList.remove('hidden');
+        };
+
+        if (!val) {
+          if (activeImageSide === 'front') card.frontImage = ''; else card.backImage = '';
+          saveJson(STORAGE_KEY, cards); db.updateCard(card); renderDetailPanel();
+          return;
+        }
+
+        // Already in Supabase Storage—no need to re-upload
+        if (val.includes('/storage/v1/object/public/card-images/')) {
+          if (activeImageSide === 'front') card.frontImage = val; else card.backImage = val;
+          saveJson(STORAGE_KEY, cards); db.updateCard(card); renderDetailPanel();
+          return;
+        }
+
+        setStatus('Downloading & saving to storage...');
+        try {
+          const res = await fetch(val, { mode: 'cors' });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const blob = await res.blob();
+          const mime = blob.type || 'image/jpeg';
+          const ext = (mime.split('/')[1] || 'jpg').split(';')[0].replace('jpeg', 'jpg');
+          const file = new File([blob], `${card.id}-${activeImageSide}.${ext}`, { type: mime });
+          const uploadedUrl = await db.uploadImage(file, activeImageSide);
+          if (!uploadedUrl) throw new Error('Upload failed');
+
+          if (activeImageSide === 'front') card.frontImage = uploadedUrl; else card.backImage = uploadedUrl;
+          saveJson(STORAGE_KEY, cards); db.updateCard(card); renderDetailPanel();
+          setStatus('Saved permanent copy to Supabase Storage.');
+        } catch {
+          // Many hosts (including some eBay CDN URLs) block browser fetch() via CORS.
+          if (activeImageSide === 'front') card.frontImage = val; else card.backImage = val;
+          saveJson(STORAGE_KEY, cards); db.updateCard(card); renderDetailPanel();
+          setStatus('Host blocked direct download (CORS). Saved link—use Upload Image File for permanent storage.', true);
+        }
       });
       document.getElementById('img-file-input')?.addEventListener('change', async (e) => {
         const f = e.target.files?.[0]; if (!f) return;
