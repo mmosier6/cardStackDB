@@ -432,7 +432,7 @@
               <span id="add-front-img-badge" class="text-[10px] text-emerald-600 font-medium hidden">Ready</span>
             </div>
             <input id="add-front-img-url" type="url" placeholder="Paste front image URL..." class="w-full theme-input border rounded-md px-2 py-1 text-[11px]" />
-            <label class="block w-full text-center py-1 rounded-md border border-dashed theme-border text-[11px] font-medium theme-text-secondary cursor-pointer hover:border-blue-500">
+            <label class="block w-full text-center py-1 rounded-md border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px] font-semibold cursor-pointer transition">
               Upload Front File
               <input id="add-front-img-file" type="file" accept="image/*" class="hidden" />
             </label>
@@ -443,7 +443,7 @@
               <span id="add-back-img-badge" class="text-[10px] text-emerald-600 font-medium hidden">Ready</span>
             </div>
             <input id="add-back-img-url" type="url" placeholder="Paste back image URL..." class="w-full theme-input border rounded-md px-2 py-1 text-[11px]" />
-            <label class="block w-full text-center py-1 rounded-md border border-dashed theme-border text-[11px] font-medium theme-text-secondary cursor-pointer hover:border-blue-500">
+            <label class="block w-full text-center py-1 rounded-md border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px] font-semibold cursor-pointer transition">
               Upload Back File
               <input id="add-back-img-file" type="file" accept="image/*" class="hidden" />
             </label>
@@ -1149,7 +1149,7 @@
               <button id="btn-set-img-url" type="button" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-medium">Set</button>
             </div>
             <p id="detail-img-status" class="hidden text-[10px] theme-text-muted"></p>
-            <label class="block w-full text-center py-1.5 rounded-lg border border-dashed theme-border text-[11px] font-medium theme-text-secondary cursor-pointer">
+            <label class="block w-full text-center py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px] font-semibold cursor-pointer transition">
               Upload ${activeImageSide === 'front' ? 'Front' : 'Back'} Image File
               <input id="img-file-input" type="file" accept="image/*" class="hidden" />
             </label>
@@ -1210,7 +1210,10 @@
               </a>
             </div>
             <div><label class="block text-[10px] uppercase theme-text-muted mb-1">Condition Notes</label><textarea name="conditionNotes" rows="2" class="w-full theme-input border rounded-lg px-2 py-1.5 resize-none">${escapeHtml(card.conditionNotes || '')}</textarea></div>
-            <div class="flex justify-end pt-2"><button type="submit" class="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Save Changes</button></div>
+            <div class="flex items-center justify-end gap-2 pt-2">
+              <span id="detail-save-status" class="hidden text-[11px] font-semibold text-emerald-600">Details saved</span>
+              <button type="submit" class="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Save Changes</button>
+            </div>
           </form>
 
           <div class="space-y-2.5 pt-3 border-t theme-border text-xs">
@@ -1260,6 +1263,7 @@
         document.getElementById('lightbox-title').textContent = card.player;
         document.getElementById('lightbox-subtitle').textContent = card.set || '';
         document.getElementById('lightbox-img').src = (lightboxSide === 'front' ? card.frontImage : card.backImage) || card.frontImage || card.backImage;
+        syncLightboxButtons();
         document.getElementById('image-lightbox-modal').classList.remove('hidden');
       };
       document.getElementById('btn-open-detail-lightbox')?.addEventListener('click', openLb);
@@ -1364,6 +1368,11 @@
           conditionNotes: form.conditionNotes.value.trim()
         });
         saveJson(STORAGE_KEY, cards); db.updateCard(card); renderSidebarControls(); renderTable(); renderDetailPanel();
+        const saveStatus = document.getElementById('detail-save-status');
+        if (saveStatus) {
+          saveStatus.classList.remove('hidden');
+          setTimeout(() => saveStatus.classList.add('hidden'), 2200);
+        }
       });
 
       document.getElementById('btn-add-value-history')?.addEventListener('click', () => {
@@ -1835,101 +1844,33 @@
     });
 
     // Lightbox & Sold Modals
+    const syncLightboxButtons = () => {
+      const fBtn = document.getElementById('lightbox-btn-front');
+      const bBtn = document.getElementById('lightbox-btn-back');
+      const isFront = lightboxSide === 'front';
+      fBtn.className = isFront
+        ? 'px-3 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-semibold'
+        : 'px-3 py-1 rounded-lg border theme-border text-[11px] font-semibold';
+      bBtn.className = !isFront
+        ? 'px-3 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-semibold'
+        : 'px-3 py-1 rounded-lg border theme-border text-[11px] font-semibold';
+    };
     document.getElementById('btn-close-lightbox').addEventListener('click', () => document.getElementById('image-lightbox-modal').classList.add('hidden'));
-    document.getElementById('lightbox-btn-front').addEventListener('click', () => { if (lightboxCard?.frontImage) document.getElementById('lightbox-img').src = lightboxCard.frontImage; });
-    document.getElementById('lightbox-btn-back').addEventListener('click', () => { if (lightboxCard?.backImage) document.getElementById('lightbox-img').src = lightboxCard.backImage; });
-    document.getElementById('btn-close-sold-modal').addEventListener('click', () => document.getElementById('sold-modal').classList.add('hidden'));
-    document.getElementById('btn-cancel-sold-modal').addEventListener('click', () => document.getElementById('sold-modal').classList.add('hidden'));
-    document.getElementById('sold-form').addEventListener('submit', (e) => {
-      e.preventDefault();
-      if (!soldTargetCard) return;
-      const f = e.target;
-      Object.assign(soldTargetCard, { sold: true, sellPrice: f.sellPrice.value, sellDate: f.sellDate.value, sellLocation: f.sellLocation.value.trim(), sellNotes: f.sellNotes.value.trim() });
-      saveJson(STORAGE_KEY, cards); db.updateCard(soldTargetCard); document.getElementById('sold-modal').classList.add('hidden'); renderTable(); renderDetailPanel();
+    document.getElementById('lightbox-btn-front').addEventListener('click', () => {
+      if (lightboxCard?.frontImage) {
+        lightboxSide = 'front';
+        document.getElementById('lightbox-img').src = lightboxCard.frontImage;
+        syncLightboxButtons();
+      }
+    });
+    document.getElementById('lightbox-btn-back').addEventListener('click', () => {
+      if (lightboxCard?.backImage) {
+        lightboxSide = 'back';
+        document.getElementById('lightbox-img').src = lightboxCard.backImage;
+        syncLightboxButtons();
+      }
     });
 
-    // eBay Listing Draft Modal
-    const ebayModal = document.getElementById('ebay-modal');
-    const buildEbayTitle = (c) => [
-      c.set,
-      c.player,
-      c.cardNumber ? '#' + c.cardNumber : '',
-      c.parallel,
-      c.rc ? 'RC' : '',
-      c.serialNumber || (c.printRun ? '/' + c.printRun : ''),
-      c.graded ? (c.grade || 'Graded') : ''
-    ].filter(Boolean).join(' ').slice(0, 80);
-
-    const buildEbayDesc = (c) => [
-      `${c.player}${c.team ? ' — ' + c.team : ''}`,
-      c.set ? `Set: ${c.set}` : '',
-      c.cardNumber ? `Card #: ${c.cardNumber}` : '',
-      c.parallel ? `Parallel: ${c.parallel}` : '',
-      c.serialNumber ? `Serial #: ${c.serialNumber}` : (c.printRun ? `Print Run: /${c.printRun}` : ''),
-      c.graded ? `Grade: ${c.grade || 'Graded'}${c.certNumber ? ' (Cert #' + c.certNumber + ')' : ''}` : 'Condition: Raw',
-      c.conditionNotes ? `Notes: ${c.conditionNotes}` : ''
-    ].filter(Boolean).join('\n');
-
-    function openEbayModal(card) {
-      ebayTargetCard = card;
-      document.getElementById('ebay-title-input').value = buildEbayTitle(card);
-      document.getElementById('ebay-price-input').value = card.ebayPrice ?? card.totalPrice ?? '';
-      document.getElementById('ebay-desc-input').value = buildEbayDesc(card);
-      const isListed = card.listedOnEbay ?? true;
-      document.getElementById('ebay-mark-listed').checked = isListed;
-      document.getElementById('ebay-item-number-input').value = card.ebayItemNumber || '';
-      syncModalEbayState();
-      document.getElementById('ebay-copy-status').classList.add('hidden');
-      ebayModal.classList.remove('hidden');
-    }
-
-    const syncModalEbayState = () => {
-      const checked = document.getElementById('ebay-mark-listed').checked;
-      const row = document.getElementById('ebay-modal-item-row');
-      row.classList.toggle('hidden', !checked);
-      row.classList.toggle('flex', checked);
-      const num = document.getElementById('ebay-item-number-input').value.trim();
-      document.getElementById('ebay-modal-open-link').href = num ? 'https://www.ebay.com/itm/' + encodeURIComponent(num) : '#';
-    };
-    document.getElementById('ebay-mark-listed').addEventListener('change', syncModalEbayState);
-    document.getElementById('ebay-item-number-input').addEventListener('input', syncModalEbayState);
-    document.getElementById('ebay-modal-open-link').addEventListener('click', (e) => {
-      if (!document.getElementById('ebay-item-number-input').value.trim()) e.preventDefault();
-    });
-
-    const copyFromInput = (elId, label) => {
-      const el = document.getElementById(elId);
-      el.select();
-      try { document.execCommand('copy'); } catch {}
-      const status = document.getElementById('ebay-copy-status');
-      status.textContent = `${label} copied to clipboard.`;
-      status.classList.remove('hidden');
-    };
-
-    document.getElementById('btn-copy-ebay-title').addEventListener('click', () => copyFromInput('ebay-title-input', 'Title'));
-    document.getElementById('btn-copy-ebay-desc').addEventListener('click', () => copyFromInput('ebay-desc-input', 'Description'));
-    document.getElementById('btn-close-ebay-modal').addEventListener('click', () => ebayModal.classList.add('hidden'));
-    document.getElementById('btn-cancel-ebay-modal').addEventListener('click', () => ebayModal.classList.add('hidden'));
-    document.getElementById('btn-save-ebay-modal').addEventListener('click', () => {
-      if (!ebayTargetCard) return;
-      ebayTargetCard.listedOnEbay = document.getElementById('ebay-mark-listed').checked;
-      ebayTargetCard.ebayItemNumber = document.getElementById('ebay-item-number-input').value.trim();
-      ebayTargetCard.ebayPrice = document.getElementById('ebay-price-input').value;
-      saveJson(STORAGE_KEY, cards);
-      db.updateCard(ebayTargetCard);
-      ebayModal.classList.add('hidden');
-      renderTable();
-      renderDetailPanel();
-    });
-
-    initTheme();
-    if (window.innerWidth < 1024) rightCollapsed = true;
-    applyRightPanelState();
-    renderSidebarControls();
-    renderTable();
-    renderDetailPanel();
-
-    // Hydrate collection, rainbows, checklists, and parallels from Supabase after auth
     async function hydrateFromSupabase() {
       if (!sb || !currentUser) return;
       const [remoteCards, remoteRainbows, remoteSetsData] = await Promise.all([
@@ -1963,13 +1904,17 @@
       const emailEl = document.getElementById('auth-user-email');
       if (!sb) return;
       if (currentUser) {
-        authModal.classList.add('hidden');
-        signOutBtn.classList.remove('hidden');
-        emailEl.textContent = currentUser.email || 'Signed in';
+        authModal?.classList.add('hidden');
+        signOutBtn?.classList.remove('hidden');
+        if (emailEl) {
+          emailEl.textContent = currentUser.email || '';
+        }
       } else {
-        authModal.classList.remove('hidden');
-        signOutBtn.classList.add('hidden');
-        emailEl.textContent = 'Not signed in';
+        authModal?.classList.remove('hidden');
+        signOutBtn?.classList.add('hidden');
+        if (emailEl) {
+          emailEl.textContent = 'Not signed in';
+        }
       }
     }
 
