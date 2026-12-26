@@ -128,6 +128,13 @@
         <button id="btn-theme-toggle" type="button" title="Toggle Light / Dark Mode"
           class="p-1.5 rounded-lg border theme-border theme-surface theme-text-secondary hover:opacity-80 transition"></button>
       </div>
+      <div class="flex items-center justify-between gap-2 -mt-1">
+        <span id="auth-user-email" class="text-[10px] theme-text-muted truncate">Not signed in</span>
+        <button id="btn-sign-out" type="button"
+          class="hidden px-2 py-0.5 rounded border theme-border theme-surface text-[10px] font-semibold theme-text-secondary hover:border-red-400 hover:text-red-500 transition shrink-0">
+          Sign Out
+        </button>
+      </div>
 
       <button id="btn-open-add-modal" type="button"
         class="w-full py-2 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm transition">
@@ -295,6 +302,31 @@
       </button>
       <div id="detail-content" class="flex-1 h-full overflow-y-auto min-w-0"></div>
     </section>
+  </div>
+
+  <!-- AUTH MODAL (EMAIL / PASSWORD) -->
+  <div id="auth-modal" class="hidden fixed inset-0 z-[80] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="theme-surface border theme-border rounded-2xl shadow-2xl w-full max-w-sm p-5 space-y-4 text-xs">
+      <div>
+        <h3 class="text-base font-bold">Sign in to CardStackDB</h3>
+        <p class="text-[11px] theme-text-muted mt-0.5">Each user gets their own private cards, sets, and rainbows.</p>
+      </div>
+      <form id="auth-form" class="space-y-3">
+        <div>
+          <label class="block text-[10px] uppercase tracking-wider theme-text-muted mb-1">Email</label>
+          <input id="auth-email" type="email" required autocomplete="email" class="w-full theme-input border rounded-lg px-3 py-2" />
+        </div>
+        <div>
+          <label class="block text-[10px] uppercase tracking-wider theme-text-muted mb-1">Password</label>
+          <input id="auth-password" type="password" required autocomplete="current-password" class="w-full theme-input border rounded-lg px-3 py-2" />
+        </div>
+        <p id="auth-error" class="hidden text-[11px] text-red-500 font-medium"></p>
+        <div class="flex gap-2 pt-1">
+          <button id="btn-auth-signin" type="submit" class="flex-1 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold">Sign In</button>
+          <button id="btn-auth-signup" type="button" class="flex-1 py-2 rounded-lg border theme-border theme-surface-alt font-semibold">Create Account</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <!-- ADD NEW CARD MODAL -->
@@ -609,8 +641,10 @@
     const SUPABASE_URL = 'https://rsxdeyngbbhfzxzqmrvz.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_rjPBxxBcE7wVwNby7TSDaA_SZYApvGX';
     const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+    let currentUser = null;
 
     const toDbCard = (c) => ({
+      ...(currentUser?.id ? { user_id: currentUser.id } : {}),
       player: c.player || 'Unknown',
       team: c.team || '',
       set_name: c.set || '',
@@ -672,58 +706,59 @@
 
     const db = {
       async fetchCards() {
-        if (!sb) return null;
-        const { data, error } = await sb.from('cards').select('*').order('created_at', { ascending: false });
+        if (!sb || !currentUser) return null;
+        const { data, error } = await sb.from('cards').select('*').eq('user_id', currentUser.id).order('created_at', { ascending: false });
         if (error) { console.error('Supabase fetchCards error:', error); return null; }
         return data.map(fromDbCard);
       },
       async insertCard(card) {
-        if (!sb) return card;
+        if (!sb || !currentUser) return card;
         const { data, error } = await sb.from('cards').insert([toDbCard(card)]).select().single();
         if (error) { console.error('Supabase insertCard error:', error); return card; }
         return fromDbCard(data);
       },
       async updateCard(card) {
-        if (!sb || !card?.id || String(card.id).startsWith('c-')) return;
-        const { error } = await sb.from('cards').update(toDbCard(card)).eq('id', card.id);
+        if (!sb || !currentUser || !card?.id || String(card.id).startsWith('c-')) return;
+        const { error } = await sb.from('cards').update(toDbCard(card)).eq('id', card.id).eq('user_id', currentUser.id);
         if (error) console.error('Supabase updateCard error:', error);
       },
       async deleteCard(id) {
-        if (!sb || !id || String(id).startsWith('c-')) return;
-        const { error } = await sb.from('cards').delete().eq('id', id);
+        if (!sb || !currentUser || !id || String(id).startsWith('c-')) return;
+        const { error } = await sb.from('cards').delete().eq('id', id).eq('user_id', currentUser.id);
         if (error) console.error('Supabase deleteCard error:', error);
       },
       async uploadImage(file, side) {
         if (!sb || !file) return '';
         const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
-        const path = `${side}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const prefix = currentUser?.id ? `${currentUser.id}/` : '';
+        const path = `${prefix}${side}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
         const { error } = await sb.storage.from('card-images').upload(path, file, { upsert: true });
         if (error) { console.error('Supabase uploadImage error:', error); return ''; }
         const { data } = sb.storage.from('card-images').getPublicUrl(path);
         return data?.publicUrl || '';
       },
       async ensureSetId(setName) {
-        if (!sb || !setName) return null;
-        const { data: existing } = await sb.from('sets').select('id').eq('name', setName).maybeSingle();
+        if (!sb || !setName || !currentUser) return null;
+        const { data: existing } = await sb.from('sets').select('id').eq('name', setName).eq('user_id', currentUser.id).maybeSingle();
         if (existing?.id) return existing.id;
-        const { data: created, error } = await sb.from('sets').insert([{ name: setName }]).select('id').single();
+        const { data: created, error } = await sb.from('sets').insert([{ name: setName, user_id: currentUser.id }]).select('id').single();
         if (error) { console.error('Supabase ensureSetId error:', error); return null; }
         return created?.id || null;
       },
       async fetchRainbows() {
-        if (!sb) return null;
-        const { data, error } = await sb.from('rainbows').select('name').order('name');
+        if (!sb || !currentUser) return null;
+        const { data, error } = await sb.from('rainbows').select('name').eq('user_id', currentUser.id).order('name');
         if (error) { console.error('Supabase fetchRainbows error:', error); return null; }
         return data.map(r => r.name);
       },
       async addRainbow(name) {
-        if (!sb || !name) return;
-        const { error } = await sb.from('rainbows').upsert([{ name }], { onConflict: 'name' });
+        if (!sb || !name || !currentUser) return;
+        const { error } = await sb.from('rainbows').upsert([{ name, user_id: currentUser.id }], { onConflict: 'name' });
         if (error) console.error('Supabase addRainbow error:', error);
       },
       async fetchChecklistsAndParallels() {
-        if (!sb) return null;
-        const { data: sets, error: sErr } = await sb.from('sets').select('id, name');
+        if (!sb || !currentUser) return null;
+        const { data: sets, error: sErr } = await sb.from('sets').select('id, name').eq('user_id', currentUser.id);
         if (sErr) { console.error('Supabase fetchSets error:', sErr); return null; }
         const idToName = Object.fromEntries((sets || []).map(s => [s.id, s.name]));
         const [{ data: clRows }, { data: pRows }] = await Promise.all([
@@ -747,7 +782,7 @@
         return { checklists: cl, parallelsBySet: par };
       },
       async saveChecklist(setName, rows) {
-        if (!sb || !setName) return;
+        if (!sb || !setName || !currentUser) return;
         const setId = await this.ensureSetId(setName);
         if (!setId) return;
         await sb.from('checklist_cards').delete().eq('set_id', setId);
@@ -759,7 +794,7 @@
         }
       },
       async saveParallels(setName, rows) {
-        if (!sb || !setName) return;
+        if (!sb || !setName || !currentUser) return;
         const setId = await this.ensureSetId(setName);
         if (!setId) return;
         await sb.from('set_parallels').delete().eq('set_id', setId);
@@ -1241,7 +1276,6 @@
           return;
         }
 
-        // Already in Supabase Storage—no need to re-upload
         if (val.includes('/storage/v1/object/public/card-images/')) {
           if (activeImageSide === 'front') card.frontImage = val; else card.backImage = val;
           saveJson(STORAGE_KEY, cards); db.updateCard(card); renderDetailPanel();
@@ -1263,7 +1297,6 @@
           saveJson(STORAGE_KEY, cards); db.updateCard(card); renderDetailPanel();
           setStatus('Saved permanent copy to Supabase Storage.');
         } catch {
-          // Many hosts (including some eBay CDN URLs) block browser fetch() via CORS.
           if (activeImageSide === 'front') card.frontImage = val; else card.backImage = val;
           saveJson(STORAGE_KEY, cards); db.updateCard(card); renderDetailPanel();
           setStatus('Host blocked direct download (CORS). Saved link—use Upload Image File for permanent storage.', true);
@@ -1813,14 +1846,15 @@
     renderTable();
     renderDetailPanel();
 
-    // Hydrate collection, rainbows, checklists, and parallels from Supabase on load
-    (async () => {
+    // Hydrate collection, rainbows, checklists, and parallels from Supabase after auth
+    async function hydrateFromSupabase() {
+      if (!sb || !currentUser) return;
       const [remoteCards, remoteRainbows, remoteSetsData] = await Promise.all([
         db.fetchCards(),
         db.fetchRainbows(),
         db.fetchChecklistsAndParallels()
       ]);
-      if (remoteCards && remoteCards.length > 0) {
+      if (remoteCards) {
         cards = remoteCards;
         selectedCardId = cards[0]?.id || null;
         saveJson(STORAGE_KEY, cards);
@@ -1838,6 +1872,77 @@
       renderSidebarControls();
       renderTable();
       renderDetailPanel();
+    }
+
+    function syncAuthUi() {
+      const authModal = document.getElementById('auth-modal');
+      const signOutBtn = document.getElementById('btn-sign-out');
+      const emailEl = document.getElementById('auth-user-email');
+      if (!sb) return;
+      if (currentUser) {
+        authModal.classList.add('hidden');
+        signOutBtn.classList.remove('hidden');
+        emailEl.textContent = currentUser.email || 'Signed in';
+      } else {
+        authModal.classList.remove('hidden');
+        signOutBtn.classList.add('hidden');
+        emailEl.textContent = 'Not signed in';
+      }
+    }
+
+    document.getElementById('auth-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('auth-error');
+      errEl.classList.add('hidden');
+      const email = document.getElementById('auth-email').value.trim();
+      const password = document.getElementById('auth-password').value;
+      const { data, error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) { errEl.textContent = error.message; errEl.classList.remove('hidden'); return; }
+      currentUser = data.user;
+      syncAuthUi();
+      await hydrateFromSupabase();
+    });
+
+    document.getElementById('btn-auth-signup')?.addEventListener('click', async () => {
+      const errEl = document.getElementById('auth-error');
+      errEl.classList.add('hidden');
+      const email = document.getElementById('auth-email').value.trim();
+      const password = document.getElementById('auth-password').value;
+      const { data, error } = await sb.auth.signUp({ email, password });
+      if (error) { errEl.textContent = error.message; errEl.classList.remove('hidden'); return; }
+      if (data.session?.user) {
+        currentUser = data.session.user;
+        syncAuthUi();
+        await hydrateFromSupabase();
+      } else {
+        errEl.textContent = 'Check your email to confirm your account, then sign in.';
+        errEl.classList.remove('hidden');
+      }
+    });
+
+    document.getElementById('btn-sign-out')?.addEventListener('click', async () => {
+      if (!sb) return;
+      await sb.auth.signOut();
+      currentUser = null;
+      cards = [];
+      selectedCardId = null;
+      renderSidebarControls();
+      renderTable();
+      renderDetailPanel();
+      syncAuthUi();
+    });
+
+    (async () => {
+      if (!sb) return;
+      const { data: { session } } = await sb.auth.getSession();
+      currentUser = session?.user || null;
+      syncAuthUi();
+      if (currentUser) await hydrateFromSupabase();
+      sb.auth.onAuthStateChange((_event, nextSession) => {
+        currentUser = nextSession?.user || null;
+        syncAuthUi();
+        if (currentUser) hydrateFromSupabase();
+      });
     })();
   </script>
 </body>
