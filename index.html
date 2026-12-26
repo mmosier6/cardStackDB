@@ -304,7 +304,13 @@
           <h3 class="text-sm font-bold">Add New Card</h3>
           <p class="text-[11px] theme-text-muted">Parallels autofill print runs when loaded for the selected set.</p>
         </div>
-        <button id="btn-close-add-modal" type="button" class="p-1.5 rounded-lg theme-text-muted hover:opacity-70 text-lg leading-none">&times;</button>
+        <div class="flex items-center gap-2">
+          <div class="flex rounded-lg border theme-border overflow-hidden text-[11px] font-semibold">
+            <button id="tab-add-single" type="button" class="px-2.5 py-1 bg-blue-600 text-white">Single</button>
+            <button id="tab-add-batch" type="button" class="px-2.5 py-1 theme-surface theme-text-secondary">Batch Add</button>
+          </div>
+          <button id="btn-close-add-modal" type="button" class="p-1.5 rounded-lg theme-text-muted hover:opacity-70 text-lg leading-none">&times;</button>
+        </div>
       </div>
       <form id="add-card-form" class="p-4 space-y-3 text-xs overflow-y-auto flex-1">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -388,7 +394,18 @@
         </div>
         <div class="pt-3 border-t theme-border flex justify-end gap-2">
           <button id="btn-cancel-add-modal" type="button" class="px-3.5 py-1.5 rounded-lg border theme-border text-xs font-medium theme-text-secondary">Cancel</button>
-          <button type="submit" class="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm">Add Card</button>
+          <button id="btn-add-to-batch" type="button" class="hidden px-3.5 py-1.5 rounded-lg border border-blue-600 text-blue-600 hover:bg-blue-50 text-xs font-semibold">Add to Batch</button>
+          <button id="btn-submit-add-card" type="submit" class="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm">Add Card</button>
+        </div>
+        <div id="batch-queue-section" class="hidden pt-3 border-t theme-border space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] uppercase tracking-wider theme-text-muted font-semibold">Batch Queue (<span id="batch-queue-count">0</span>)</span>
+            <button id="btn-clear-batch" type="button" class="text-[11px] text-red-600 hover:underline">Clear</button>
+          </div>
+          <div id="batch-queue-list" class="max-h-36 overflow-y-auto space-y-1.5"></div>
+          <div class="flex justify-end">
+            <button id="btn-save-batch" type="button" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm">Save All Cards</button>
+          </div>
         </div>
       </form>
     </div>
@@ -765,6 +782,8 @@
     let lightboxSide = 'front';
     let soldTargetCard = null;
     let ebayTargetCard = null;
+    let addModalMode = 'single';
+    let batchQueue = [];
 
     const appGrid = document.getElementById('app-grid');
     const detailContent = document.getElementById('detail-content');
@@ -869,6 +888,30 @@
       const rainbows = [...new Set([...cards.map(c => c.rainbow).filter(Boolean), ...customRainbows])].sort();
       const rSel = document.getElementById('rainbow-filter');
       rSel.innerHTML = '<option value="all">All Rainbows</option>' + rainbows.map(r => `<option value="${escapeHtml(r)}" ${currentRainbow === r ? 'selected' : ''}>${escapeHtml(r)}</option>`).join('');
+
+      refreshAutocompleteLists();
+    }
+
+    function refreshAutocompleteLists(selectedSetName = '') {
+      const checklistPlayers = Object.values(checklists).flatMap(list => (list || []).map(r => r.player));
+      const checklistTeams = Object.values(checklists).flatMap(list => (list || []).map(r => r.team));
+
+      const players = [...new Set([...cards.map(c => c.player), ...batchQueue.map(c => c.player), ...checklistPlayers].filter(Boolean))].sort();
+      const teams = [...new Set([...cards.map(c => c.team), ...batchQueue.map(c => c.team), ...checklistTeams].filter(Boolean))].sort();
+      const sets = [...new Set([...cards.map(c => c.set), ...batchQueue.map(c => c.set), ...Object.keys(checklists), ...Object.keys(parallelsBySet)].filter(Boolean))].sort();
+      const rainbows = [...new Set([...cards.map(c => c.rainbow), ...batchQueue.map(c => c.rainbow), ...customRainbows].filter(Boolean))].sort();
+
+      const setKey = (selectedSetName || document.getElementById('add-card-form')?.set?.value || '').trim();
+      const parallels = [...new Set([
+        ...(parallelsBySet[setKey] || []).map(p => p.name),
+        ...cards.filter(c => !setKey || c.set === setKey).map(c => c.parallel)
+      ].filter(Boolean))].sort();
+
+      document.getElementById('player-datalist').innerHTML = players.map(v => `<option value="${escapeHtml(v)}"></option>`).join('');
+      document.getElementById('team-datalist').innerHTML = teams.map(v => `<option value="${escapeHtml(v)}"></option>`).join('');
+      document.getElementById('set-datalist').innerHTML = sets.map(v => `<option value="${escapeHtml(v)}"></option>`).join('');
+      document.getElementById('rainbow-datalist').innerHTML = rainbows.map(v => `<option value="${escapeHtml(v)}"></option>`).join('');
+      document.getElementById('parallel-datalist').innerHTML = parallels.map(v => `<option value="${escapeHtml(v)}"></option>`).join('');
     }
 
     function renderTable() {
@@ -1194,30 +1237,128 @@
     // Add Card Modal
     const addModal = document.getElementById('add-card-modal');
     const addForm = document.getElementById('add-card-form');
+    const tabAddSingle = document.getElementById('tab-add-single');
+    const tabAddBatch = document.getElementById('tab-add-batch');
+    const btnAddToBatch = document.getElementById('btn-add-to-batch');
+    const btnSubmitAddCard = document.getElementById('btn-submit-add-card');
+    const batchQueueSection = document.getElementById('batch-queue-section');
+
+    const syncAddModalMode = () => {
+      const isBatch = addModalMode === 'batch';
+      tabAddSingle.className = `px-2.5 py-1 ${!isBatch ? 'bg-blue-600 text-white' : 'theme-surface theme-text-secondary'}`;
+      tabAddBatch.className = `px-2.5 py-1 ${isBatch ? 'bg-blue-600 text-white' : 'theme-surface theme-text-secondary'}`;
+      btnAddToBatch.classList.toggle('hidden', !isBatch);
+      btnSubmitAddCard.classList.toggle('hidden', isBatch);
+      batchQueueSection.classList.toggle('hidden', !isBatch);
+      renderBatchQueue();
+    };
+
+    const renderBatchQueue = () => {
+      document.getElementById('batch-queue-count').textContent = batchQueue.length;
+      const listEl = document.getElementById('batch-queue-list');
+      if (!batchQueue.length) {
+        listEl.innerHTML = '<div class="text-[11px] theme-text-muted py-2 text-center border border-dashed theme-border rounded-lg">No cards queued yet. Fill out the form and click <strong>Add to Batch</strong>.</div>';
+        return;
+      }
+      listEl.innerHTML = batchQueue.map((item, idx) => `
+        <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border theme-border theme-surface-alt text-[11px]">
+          <div class="min-w-0 truncate">
+            <span class="font-semibold">${escapeHtml(item.player)}</span>
+            <span class="theme-text-muted">${escapeHtml([item.team, item.set, item.cardNumber ? '#' + item.cardNumber : '', item.parallel].filter(Boolean).join(' • '))}</span>
+          </div>
+          <button type="button" data-idx="${idx}" class="batch-remove text-red-500 font-semibold shrink-0">&times;</button>
+        </div>
+      `).join('');
+      listEl.querySelectorAll('.batch-remove').forEach(btn => {
+        btn.addEventListener('click', () => {
+          batchQueue.splice(Number(btn.dataset.idx), 1);
+          renderBatchQueue();
+        });
+      });
+    };
+
+    const buildCardFromAddForm = () => ({
+      id: 'c-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+      player: addForm.player.value.trim(),
+      team: addForm.team.value.trim(),
+      set: addForm.set.value.trim(),
+      cardNumber: addForm.cardNumber.value.trim(),
+      parallel: addForm.parallel.value.trim(),
+      rc: addForm.rc.checked,
+      printRun: addForm.printRun.value.trim(),
+      serialNumber: addForm.serialNumber.value.trim(),
+      totalPrice: Number(addForm.totalPrice.value) || 0,
+      quantity: Math.max(1, Number(addForm.quantity.value) || 1),
+      graded: addForm.graded.checked,
+      grade: addForm.grade.value.trim(),
+      certNumber: addForm.certNumber.value.trim(),
+      rainbow: addForm.rainbow.value.trim(),
+      conditionNotes: addForm.conditionNotes.value.trim(),
+      purchaseDates: [],
+      frontImage: '',
+      backImage: ''
+    });
+
+    tabAddSingle.addEventListener('click', () => { addModalMode = 'single'; syncAddModalMode(); });
+    tabAddBatch.addEventListener('click', () => { addModalMode = 'batch'; syncAddModalMode(); });
+
     document.getElementById('btn-open-add-modal').addEventListener('click', () => {
       addForm.reset();
       if (currentSet !== 'all') addForm.set.value = currentSet;
       if (currentRainbow !== 'all') addForm.rainbow.value = currentRainbow;
-      const pList = parallelsBySet[addForm.set.value.trim()] || [];
-      document.getElementById('parallel-datalist').innerHTML = pList.map(p => `<option value="${escapeHtml(p.name)}"></option>`).join('');
+      refreshAutocompleteLists(addForm.set.value.trim());
+      addModalMode = 'single';
+      syncAddModalMode();
       addModal.classList.remove('hidden');
     });
+    addForm.set.addEventListener('input', () => refreshAutocompleteLists(addForm.set.value.trim()));
     addForm.parallel.addEventListener('input', () => {
       const pList = parallelsBySet[addForm.set.value.trim()] || [];
       const match = pList.find(p => p.name.toLowerCase() === addForm.parallel.value.trim().toLowerCase());
       if (match && match.printRun) addForm.printRun.value = match.printRun;
     });
     document.getElementById('btn-close-add-modal').addEventListener('click', () => addModal.classList.add('hidden'));
+    document.getElementById('btn-cancel-add-modal').addEventListener('click', () => addModal.classList.add('hidden'));
+
+    btnAddToBatch.addEventListener('click', () => {
+      if (!addForm.player.value.trim()) { addForm.player.reportValidity(); return; }
+      const draft = buildCardFromAddForm();
+      batchQueue.push(draft);
+      refreshAutocompleteLists(draft.set);
+      renderBatchQueue();
+      const keepSet = addForm.set.value;
+      const keepTeam = addForm.team.value;
+      const keepRainbow = addForm.rainbow.value;
+      addForm.reset();
+      addForm.set.value = keepSet;
+      addForm.team.value = keepTeam;
+      addForm.rainbow.value = keepRainbow;
+      addForm.player.focus();
+    });
+
+    document.getElementById('btn-clear-batch').addEventListener('click', () => {
+      batchQueue = [];
+      renderBatchQueue();
+    });
+
+    document.getElementById('btn-save-batch').addEventListener('click', async () => {
+      if (!batchQueue.length) return;
+      const savedCards = [];
+      for (const draft of batchQueue) {
+        const saved = await db.insertCard(draft);
+        savedCards.push(saved);
+      }
+      cards = [...savedCards.reverse(), ...cards];
+      selectedCardId = cards[0]?.id || null;
+      saveJson(STORAGE_KEY, cards);
+      batchQueue = [];
+      addModal.classList.add('hidden');
+      renderSidebarControls(); renderTable(); renderDetailPanel();
+    });
+
     addForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const draft = {
-        id: 'c-' + Date.now(), player: addForm.player.value.trim(), team: addForm.team.value.trim(),
-        set: addForm.set.value.trim(), cardNumber: addForm.cardNumber.value.trim(), parallel: addForm.parallel.value.trim(),
-        rc: addForm.rc.checked, printRun: addForm.printRun.value.trim(), serialNumber: addForm.serialNumber.value.trim(),
-        totalPrice: Number(addForm.totalPrice.value) || 0, quantity: Math.max(1, Number(addForm.quantity.value) || 1),
-        graded: addForm.graded.checked, grade: addForm.grade.value.trim(), certNumber: addForm.certNumber.value.trim(),
-        rainbow: addForm.rainbow.value.trim(), conditionNotes: addForm.conditionNotes.value.trim(), purchaseDates: [], frontImage: '', backImage: ''
-      };
+      const draft = buildCardFromAddForm();
       const saved = await db.insertCard(draft);
       cards.unshift(saved); selectedCardId = saved.id; saveJson(STORAGE_KEY, cards);
       addModal.classList.add('hidden'); renderSidebarControls(); renderTable(); renderDetailPanel();
