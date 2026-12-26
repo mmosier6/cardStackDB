@@ -1,0 +1,1183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CardStackDB — Sports Card Database</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Supabase JS v2 -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    .custom-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    .vertical-label { writing-mode: vertical-rl; text-orientation: mixed; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 h-screen overflow-hidden flex flex-col">
+
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 z-30 hidden lg:hidden"></div>
+
+  <!-- Main 3-Column App Layout -->
+  <div class="flex flex-1 min-h-0 overflow-hidden relative">
+
+    <!-- LEFT SIDEBAR (Collapsible Drawer on Mobile, Fixed Column on Desktop) -->
+    <aside id="left-sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-72 bg-white border-r border-slate-200 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-in-out shadow-xl lg:shadow-none">
+      <!-- Brand Header -->
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-sm shadow-sm">CS</div>
+          <div>
+            <h1 class="font-bold text-slate-900 leading-tight text-base">CardStackDB</h1>
+            <p class="text-[11px] text-slate-500 font-medium">Sports Card Database</p>
+          </div>
+        </div>
+        <button id="btn-close-sidebar" class="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100" aria-label="Close menu">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Sidebar Controls -->
+      <div class="flex-1 overflow-y-auto custom-scroll p-4 space-y-5">
+        <!-- Quick Add / CSV -->
+        <div class="space-y-2">
+          <button id="btn-open-add" class="w-full py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-sm transition flex items-center justify-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+            Add Card
+          </button>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btn-import-csv" class="py-1.5 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium text-xs transition">Import CSV</button>
+            <button id="btn-export-csv" class="py-1.5 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium text-xs transition">Export CSV</button>
+          </div>
+          <input id="csv-file-input" type="file" accept=".csv" class="hidden" />
+        </div>
+
+        <!-- Set Filter & Checklist Controls -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label for="set-select" class="text-xs font-semibold uppercase tracking-wider text-slate-500">Set</label>
+            <button id="btn-upload-checklist" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800 hover:underline transition">Upload Checklist</button>
+          </div>
+          <select id="set-select" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="">All Sets</option>
+          </select>
+          <div class="grid grid-cols-2 gap-2 pt-0.5">
+            <button id="btn-edit-checklist" class="py-1.5 px-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium text-xs transition">Edit Set</button>
+            <button id="btn-edit-parallels" class="py-1.5 px-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium text-xs transition">Parallels</button>
+          </div>
+          <button id="btn-upload-parallels" class="w-full py-1 px-2 text-[11px] font-medium text-slate-500 hover:text-indigo-600 transition text-left">+ Upload Parallels CSV</button>
+        </div>
+
+        <!-- Rainbow Filter -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label for="rainbow-select" class="text-xs font-semibold uppercase tracking-wider text-slate-500">Rainbow</label>
+            <button id="btn-new-rainbow" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800 hover:underline transition">+ New</button>
+          </div>
+          <select id="rainbow-select" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="">All Rainbows</option>
+          </select>
+          <div id="new-rainbow-box" class="hidden flex gap-1.5 pt-1">
+            <input id="new-rainbow-name" type="text" placeholder="Rainbow name..." class="flex-1 min-w-0 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button id="btn-save-rainbow" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700">Save</button>
+          </div>
+        </div>
+
+        <!-- Status Filters -->
+        <div class="space-y-1.5">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Status</div>
+          <button data-status="all" class="status-btn w-full text-left px-3 py-2 rounded-xl text-sm font-medium bg-indigo-50 text-indigo-700 transition">All Cards</button>
+          <button data-status="unsold" class="status-btn w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-100 transition">In Collection</button>
+          <button data-status="ebay" class="status-btn w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-100 transition">Listed on eBay</button>
+          <button data-status="sold" class="status-btn w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-100 transition">Sold</button>
+        </div>
+      </div>
+
+      <!-- Sync Status Footer -->
+      <div class="px-4 py-3 border-t border-slate-200 bg-slate-50 text-[11px] text-slate-500 flex items-center justify-between">
+        <span id="sync-status" class="flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          Supabase Connected
+        </span>
+        <span id="sidebar-count" class="font-semibold text-slate-700">0 cards</span>
+      </div>
+    </aside>
+
+    <!-- CENTER: CARD COLLECTION TABLE -->
+    <main class="flex-1 flex flex-col min-w-0 bg-slate-50">
+      <!-- Top Bar -->
+      <header class="bg-white border-b border-slate-200 px-4 py-3 flex items-center gap-3">
+        <!-- Mobile Hamburger -->
+        <button id="btn-open-sidebar" class="lg:hidden p-2 -ml-1 rounded-xl text-slate-600 hover:bg-slate-100" aria-label="Open menu">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+
+        <div class="min-w-0">
+          <h2 class="font-bold text-slate-900 text-base truncate">Collection</h2>
+          <p id="collection-subtitle" class="text-xs text-slate-500 truncate">Showing 0 cards</p>
+        </div>
+
+        <div class="flex-1"></div>
+
+        <!-- Search Input -->
+        <div class="relative w-44 sm:w-64 md:w-72">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"/></svg>
+          <input id="search-input" type="text" placeholder="Search player, set, #..." class="w-full rounded-xl border border-slate-300 bg-slate-50 focus:bg-white pl-9 pr-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+      </header>
+
+      <!-- Responsive Table Container -->
+      <div class="flex-1 overflow-auto custom-scroll">
+        <table class="w-full text-left border-collapse">
+          <thead class="bg-slate-100/90 backdrop-blur sticky top-0 z-10 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <tr>
+              <th class="px-4 py-2.5">Player</th>
+              <th class="px-3 py-2.5 hidden sm:table-cell">Set / Parallel</th>
+              <th class="px-3 py-2.5 hidden md:table-cell">#</th>
+              <th class="px-3 py-2.5 hidden md:table-cell">Grade</th>
+              <th class="px-3 py-2.5 text-right">Value / Paid</th>
+              <th class="px-4 py-2.5 text-right w-14">Qty</th>
+            </tr>
+          </thead>
+          <tbody id="cards-tbody" class="divide-y divide-slate-200 bg-white text-sm"></tbody>
+        </table>
+
+        <!-- Empty State -->
+        <div id="empty-state" class="hidden py-16 px-4 text-center">
+          <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+          </div>
+          <p class="font-semibold text-slate-700">No cards match your filter</p>
+          <p class="text-xs text-slate-500 mt-1">Try clearing your search or click <strong>Add Card</strong> in the menu.</p>
+        </div>
+      </div>
+    </main>
+
+    <!-- Desktop Vertical Toggle Strip for Details Panel -->
+    <button id="btn-toggle-detail-strip" class="hidden lg:flex w-8 bg-slate-200/80 hover:bg-slate-300 border-l border-slate-300 items-center justify-center text-slate-600 transition" title="Toggle Details Panel">
+      <span class="vertical-label text-[11px] font-semibold tracking-widest uppercase">Details</span>
+    </button>
+
+    <!-- RIGHT: DETAILS PANEL (Full-screen overlay on mobile, side column on desktop) -->
+    <aside id="detail-panel" class="fixed lg:static inset-0 z-50 lg:z-auto w-full lg:w-96 bg-white border-l border-slate-200 flex flex-col transform translate-x-full lg:translate-x-0 transition-transform duration-200 ease-in-out">
+      <!-- Panel Header -->
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div>
+          <h3 class="font-bold text-slate-900 text-sm">Card Details</h3>
+          <p id="detail-subtitle" class="text-[11px] text-slate-500">Select a card to edit</p>
+        </div>
+        <button id="btn-close-detail" class="px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold transition">Close</button>
+      </div>
+
+      <!-- Detail Body -->
+      <div id="detail-content" class="flex-1 overflow-y-auto custom-scroll p-5 space-y-4">
+        <div class="text-center text-slate-400 py-12 text-sm">Select a card from the list to view or edit details.</div>
+      </div>
+    </aside>
+
+  </div>
+
+  <!-- MODAL: Add / Quick Add Card -->
+  <div id="add-modal" class="fixed inset-0 z-50 bg-slate-900/50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h3 class="font-bold text-slate-900">Add Card</h3>
+        <button id="btn-close-add-modal" class="p-1 rounded-lg text-slate-400 hover:bg-slate-100">✕</button>
+      </div>
+      <div class="p-5 grid grid-cols-2 gap-3 text-sm">
+        <div class="col-span-2">
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Player *</label>
+          <input id="add-player" type="text" class="w-full rounded-xl border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="e.g. Jayden Daniels" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Team</label>
+          <input id="add-team" type="text" class="w-full rounded-xl border border-slate-300 px-3 py-2" placeholder="e.g. Commanders" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Card #</label>
+          <input id="add-number" type="text" class="w-full rounded-xl border border-slate-300 px-3 py-2" placeholder="e.g. 201" />
+        </div>
+        <div class="col-span-2">
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Set Name</label>
+          <input id="add-set" type="text" class="w-full rounded-xl border border-slate-300 px-3 py-2" placeholder="e.g. 2024 Prizm Football" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Parallel</label>
+          <input id="add-parallel" type="text" class="w-full rounded-xl border border-slate-300 px-3 py-2" placeholder="e.g. Silver" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Price Paid ($)</label>
+          <input id="add-price" type="number" step="0.01" class="w-full rounded-xl border border-slate-300 px-3 py-2" placeholder="0.00" />
+        </div>
+        <div class="flex items-center gap-2 pt-2">
+          <input id="add-rc" type="checkbox" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+          <label for="add-rc" class="text-xs font-semibold text-slate-700">Rookie Card (RC)</label>
+        </div>
+      </div>
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+        <button id="btn-cancel-add" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-200">Cancel</button>
+        <button id="btn-submit-add" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white">Add Card</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: eBay Listing Draft -->
+  <div id="ebay-modal" class="fixed inset-0 z-50 bg-slate-900/50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-amber-50">
+        <h3 class="font-bold text-slate-900">eBay Listing Draft</h3>
+        <button id="btn-close-ebay-modal" class="p-1 rounded-lg text-slate-500 hover:bg-amber-100">✕</button>
+      </div>
+      <div class="p-5 space-y-3 text-sm">
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="text-xs font-semibold text-slate-600">Suggested Title</label>
+            <button id="btn-copy-ebay-title" class="text-xs font-semibold text-indigo-600 hover:underline">Copy</button>
+          </div>
+          <input id="ebay-draft-title" type="text" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium" />
+        </div>
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="text-xs font-semibold text-slate-600">Suggested Description</label>
+            <button id="btn-copy-ebay-desc" class="text-xs font-semibold text-indigo-600 hover:underline">Copy</button>
+          </div>
+          <textarea id="ebay-draft-desc" rows="4" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"></textarea>
+        </div>
+        <div class="grid grid-cols-2 gap-3 pt-1">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">eBay Item #</label>
+            <div class="flex gap-1.5">
+              <input id="ebay-draft-item" type="text" placeholder="e.g. 123456789012" class="flex-1 min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+              <button id="btn-open-ebay-draft-link" type="button" title="Open on eBay" class="px-2.5 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-600">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 3h7m0 0v7m0-7L10 14M5 7H3v14h14v-2"/></svg>
+              </button>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">List Price ($)</label>
+            <input id="ebay-draft-price" type="number" step="0.01" placeholder="0.00" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+          </div>
+        </div>
+      </div>
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+        <button id="btn-cancel-ebay" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-200">Close</button>
+        <button id="btn-mark-listed-ebay" class="px-4 py-2 rounded-xl text-sm font-semibold bg-amber-500 hover:bg-amber-600 text-white">Save &amp; Mark Listed</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Upload Checklist / Parallels CSV -->
+  <div id="checklist-modal" class="fixed inset-0 z-50 bg-slate-900/50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h3 id="cl-modal-title" class="font-bold text-slate-900">Upload Checklist CSV</h3>
+        <button id="btn-close-cl-modal" class="p-1 rounded-lg text-slate-400 hover:bg-slate-100">✕</button>
+      </div>
+      <div class="p-5 space-y-3 text-sm">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Set Name *</label>
+          <input id="checklist-set-name" type="text" placeholder="e.g. 2026 Topps Chrome Football" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">CSV File</label>
+          <input id="checklist-file-input" type="file" accept=".csv" class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:text-indigo-700 file:font-semibold" />
+        </div>
+        <p id="checklist-preview-count" class="text-xs text-slate-500"></p>
+      </div>
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+        <button id="btn-cancel-cl" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-200">Cancel</button>
+        <button id="btn-confirm-checklist-upload" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white">Save to Set</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Checklist / Parallels Editor -->
+  <div id="editor-modal" class="fixed inset-0 z-50 bg-slate-900/50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h3 id="editor-modal-title" class="font-bold text-slate-900">Edit Set</h3>
+        <button id="btn-close-editor-modal" class="p-1 rounded-lg text-slate-400 hover:bg-slate-100">✕</button>
+      </div>
+      <div class="px-5 py-3 border-b border-slate-200 bg-slate-50 flex items-center gap-3">
+        <select id="editor-set-select" class="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm"></select>
+        <button id="btn-editor-add-row" class="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700">+ Add Row</button>
+      </div>
+      <div id="editor-rows" class="flex-1 overflow-y-auto custom-scroll p-5 space-y-2"></div>
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+        <button id="btn-cancel-editor" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-200">Cancel</button>
+        <button id="btn-save-editor-modal" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Image Lightbox -->
+  <div id="lightbox-modal" class="fixed inset-0 z-50 bg-slate-950/85 hidden flex items-center justify-center p-4">
+    <div class="relative max-w-3xl w-full flex flex-col items-center">
+      <button id="btn-close-lightbox" class="self-end mb-2 px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-sm font-semibold">Close ✕</button>
+      <div class="flex flex-col sm:flex-row gap-4 justify-center items-center w-full">
+        <img id="lightbox-front" class="max-h-[75vh] max-w-full rounded-xl shadow-2xl object-contain hidden" alt="Card Front" />
+        <img id="lightbox-back" class="max-h-[75vh] max-w-full rounded-xl shadow-2xl object-contain hidden" alt="Card Back" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold shadow-lg"></div>
+
+  <script>
+    // -----------------------------------------------------------------
+    // Configuration & Local Storage Keys
+    // -----------------------------------------------------------------
+    const SUPABASE_URL = 'https://rsxdeyngbbhfzxzqmrvz.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_rjPBxxBcE7wVwNby7TSDaA_SZYApvGX';
+    const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+
+    const STORAGE_KEY = 'cardstackdb_cards_v1';
+    const RAINBOW_KEY = 'cardstackdb_rainbows_v1';
+    const CHECKLIST_KEY = 'cardstackdb_checklists_v1';
+    const PARALLEL_KEY = 'cardstackdb_parallels_v1';
+
+    const loadJson = (k, fallback) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fallback; } catch { return fallback; } };
+    const saveJson = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+    // -----------------------------------------------------------------
+    // App State
+    // -----------------------------------------------------------------
+    let cards = loadJson(STORAGE_KEY, []);
+    let customRainbows = loadJson(RAINBOW_KEY, []);
+    let checklists = loadJson(CHECKLIST_KEY, {});
+    let parallelsBySet = loadJson(PARALLEL_KEY, {});
+
+    let currentSet = '';
+    let currentRainbow = '';
+    let currentStatus = 'all';
+    let searchQuery = '';
+    let selectedCardId = cards[0]?.id || null;
+    let uploadMode = 'checklist';
+    let editorMode = 'checklist';
+    let pendingCsvRows = [];
+
+    // -----------------------------------------------------------------
+    // Utility Helpers
+    // -----------------------------------------------------------------
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    function copyText(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast('Copied to clipboard');
+    }
+
+    function parseCsv(text) {
+      const lines = text.split(/\r?\n/).filter(l => l.trim());
+      if (!lines.length) return [];
+      const parseLine = line => {
+        const res = []; let cur = ''; let inQ = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+          else if (ch === '"') inQ = !inQ;
+          else if (ch === ',' && !inQ) { res.push(cur.trim()); cur = ''; }
+          else cur += ch;
+        }
+        res.push(cur.trim());
+        return res;
+      };
+      const headers = parseLine(lines[0]).map(h => h.toLowerCase().trim());
+      return lines.slice(1).map(line => {
+        const vals = parseLine(line);
+        const obj = {};
+        headers.forEach((h, i) => { obj[h] = vals[i] || ''; });
+        return obj;
+      });
+    }
+
+    // -----------------------------------------------------------------
+    // Supabase Data Layer
+    // -----------------------------------------------------------------
+    function cardToRow(c) {
+      return {
+        player: c.player || 'Unknown',
+        team: c.team || '',
+        set_name: c.setName || '',
+        card_number: c.cardNumber || '',
+        parallel: c.parallel || '',
+        rc: Boolean(c.rc),
+        print_run: c.printRun || '',
+        serial_number: c.serialNumber || '',
+        rainbow: c.rainbow || '',
+        total_price: Number(c.totalPrice) || 0,
+        quantity: Math.max(1, parseInt(c.quantity, 10) || 1),
+        graded: Boolean(c.graded),
+        grade: c.grade || '',
+        cert_number: c.certNumber || '',
+        condition_notes: c.conditionNotes || '',
+        front_image_url: c.frontImage || '',
+        back_image_url: c.backImage || '',
+        listed_on_ebay: Boolean(c.listedOnEbay),
+        ebay_item_number: c.ebayItemNumber || '',
+        ebay_price: c.ebayPrice ? Number(c.ebayPrice) : null,
+        sold: Boolean(c.sold),
+        sell_price: c.sellPrice ? Number(c.sellPrice) : null,
+        sell_date: c.sellDate || null,
+        sell_location: c.sellLocation || '',
+        sell_notes: c.sellNotes || ''
+      };
+    }
+
+    function rowToCard(r) {
+      return {
+        id: r.id,
+        player: r.player || '',
+        team: r.team || '',
+        setName: r.set_name || '',
+        cardNumber: r.card_number || '',
+        parallel: r.parallel || '',
+        rc: Boolean(r.rc),
+        printRun: r.print_run || '',
+        serialNumber: r.serial_number || '',
+        rainbow: r.rainbow || '',
+        totalPrice: Number(r.total_price) || 0,
+        quantity: r.quantity || 1,
+        graded: Boolean(r.graded),
+        grade: r.grade || '',
+        certNumber: r.cert_number || '',
+        conditionNotes: r.condition_notes || '',
+        frontImage: r.front_image_url || '',
+        backImage: r.back_image_url || '',
+        listedOnEbay: Boolean(r.listed_on_ebay),
+        ebayItemNumber: r.ebay_item_number || '',
+        ebayPrice: r.ebay_price ?? '',
+        sold: Boolean(r.sold),
+        sellPrice: r.sell_price ?? '',
+        sellDate: r.sell_date || '',
+        sellLocation: r.sell_location || '',
+        sellNotes: r.sell_notes || ''
+      };
+    }
+
+    const db = {
+      async fetchCards() {
+        if (!sb) return null;
+        const { data, error } = await sb.from('cards').select('*').order('created_at', { ascending: false });
+        if (error) { console.error('Supabase fetchCards error:', error); return null; }
+        return (data || []).map(rowToCard);
+      },
+      async insertCard(card) {
+        if (!sb) return card;
+        const { data, error } = await sb.from('cards').insert([cardToRow(card)]).select().single();
+        if (error) { console.error('Supabase insertCard error:', error); showToast('Error saving to Supabase'); return card; }
+        return rowToCard(data);
+      },
+      async updateCard(id, patch) {
+        if (!sb || !id) return;
+        const { error } = await sb.from('cards').update(cardToRow(patch)).eq('id', id);
+        if (error) console.error('Supabase updateCard error:', error);
+      },
+      async deleteCard(id) {
+        if (!sb || !id) return;
+        const { error } = await sb.from('cards').delete().eq('id', id);
+        if (error) console.error('Supabase deleteCard error:', error);
+      },
+      async uploadImage(file, side) {
+        if (!sb || !file) return '';
+        const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+        const path = `${side}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const { error } = await sb.storage.from('card-images').upload(path, file, { upsert: true });
+        if (error) { console.error('Supabase uploadImage error:', error); return ''; }
+        const { data } = sb.storage.from('card-images').getPublicUrl(path);
+        return data?.publicUrl || '';
+      },
+      async ensureSetId(setName) {
+        if (!sb || !setName) return null;
+        const { data: existing } = await sb.from('sets').select('id').eq('name', setName).maybeSingle();
+        if (existing?.id) return existing.id;
+        const { data: created, error } = await sb.from('sets').insert([{ name: setName }]).select('id').single();
+        if (error) { console.error('Supabase ensureSetId error:', error); return null; }
+        return created?.id || null;
+      },
+      async fetchRainbows() {
+        if (!sb) return null;
+        const { data, error } = await sb.from('rainbows').select('name').order('name');
+        if (error) { console.error('Supabase fetchRainbows error:', error); return null; }
+        return data.map(r => r.name);
+      },
+      async addRainbow(name) {
+        if (!sb || !name) return;
+        const { error } = await sb.from('rainbows').upsert([{ name }], { onConflict: 'name' });
+        if (error) console.error('Supabase addRainbow error:', error);
+      },
+      async fetchChecklistsAndParallels() {
+        if (!sb) return null;
+        const { data: sets, error: sErr } = await sb.from('sets').select('id, name');
+        if (sErr) { console.error('Supabase fetchSets error:', sErr); return null; }
+        const idToName = Object.fromEntries((sets || []).map(s => [s.id, s.name]));
+        const [{ data: clRows }, { data: pRows }] = await Promise.all([
+          sb.from('checklist_cards').select('set_id, card_number, player, team, rc'),
+          sb.from('set_parallels').select('set_id, name, print_run, sort_order').order('sort_order')
+        ]);
+        const cl = {};
+        (clRows || []).forEach(r => {
+          const sn = idToName[r.set_id];
+          if (!sn) return;
+          if (!cl[sn]) cl[sn] = [];
+          cl[sn].push({ cardNumber: r.card_number || '', player: r.player || '', team: r.team || '', rc: Boolean(r.rc) });
+        });
+        const par = {};
+        (pRows || []).forEach(r => {
+          const sn = idToName[r.set_id];
+          if (!sn) return;
+          if (!par[sn]) par[sn] = [];
+          par[sn].push({ name: r.name || '', printRun: r.print_run || '' });
+        });
+        return { checklists: cl, parallelsBySet: par };
+      },
+      async saveChecklist(setName, rows) {
+        if (!sb || !setName) return;
+        const setId = await this.ensureSetId(setName);
+        if (!setId) return;
+        await sb.from('checklist_cards').delete().eq('set_id', setId);
+        if (rows.length) {
+          const payload = rows.map(r => ({
+            set_id: setId,
+            card_number: r.cardNumber || '',
+            player: r.player || 'Unknown',
+            team: r.team || '',
+            rc: Boolean(r.rc)
+          }));
+          const { error } = await sb.from('checklist_cards').insert(payload);
+          if (error) console.error('Supabase saveChecklist error:', error);
+        }
+      },
+      async saveParallels(setName, rows) {
+        if (!sb || !setName) return;
+        const setId = await this.ensureSetId(setName);
+        if (!setId) return;
+        await sb.from('set_parallels').delete().eq('set_id', setId);
+        if (rows.length) {
+          const payload = rows.map((r, i) => ({
+            set_id: setId,
+            name: r.name,
+            print_run: r.printRun || '',
+            sort_order: i
+          }));
+          const { error } = await sb.from('set_parallels').insert(payload);
+          if (error) console.error('Supabase saveParallels error:', error);
+        }
+      }
+    };
+
+    // -----------------------------------------------------------------
+    // Render Functions
+    // -----------------------------------------------------------------
+    function getFilteredCards() {
+      const q = searchQuery.toLowerCase();
+      return cards.filter(c => {
+        if (currentSet && c.setName !== currentSet) return false;
+        if (currentRainbow && c.rainbow !== currentRainbow) return false;
+        if (currentStatus === 'unsold' && c.sold) return false;
+        if (currentStatus === 'ebay' && (!c.listedOnEbay || c.sold)) return false;
+        if (currentStatus === 'sold' && !c.sold) return false;
+        if (q) {
+          const hay = `${c.player} ${c.team} ${c.setName} ${c.cardNumber} ${c.parallel} ${c.grade}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderSidebarControls() {
+      const setNames = [...new Set([
+        ...Object.keys(checklists),
+        ...Object.keys(parallelsBySet),
+        ...cards.map(c => c.setName).filter(Boolean)
+      ])].sort();
+      const setSel = document.getElementById('set-select');
+      setSel.innerHTML = `<option value="">All Sets</option>` + setNames.map(s => `<option value="${s}" ${s === currentSet ? 'selected' : ''}>${s}</option>`).join('');
+
+      const rainbows = [...new Set([...customRainbows, ...cards.map(c => c.rainbow).filter(Boolean)])].sort();
+      const rbSel = document.getElementById('rainbow-select');
+      rbSel.innerHTML = `<option value="">All Rainbows</option>` + rainbows.map(r => `<option value="${r}" ${r === currentRainbow ? 'selected' : ''}>${r}</option>`).join('');
+
+      document.getElementById('sidebar-count').textContent = `${cards.length} card${cards.length === 1 ? '' : 's'}`;
+    }
+
+    function renderTable() {
+      const list = getFilteredCards();
+      const tbody = document.getElementById('cards-tbody');
+      const empty = document.getElementById('empty-state');
+      document.getElementById('collection-subtitle').textContent = `Showing ${list.length} of ${cards.length} cards`;
+
+      if (!list.length) {
+        tbody.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+
+      tbody.innerHTML = list.map(c => {
+        const selected = c.id === selectedCardId;
+        const hasImg = Boolean(c.frontImage || c.backImage);
+        return `
+          <tr data-id="${c.id}" class="cursor-pointer transition ${selected ? 'bg-indigo-50/80' : 'hover:bg-slate-50'}">
+            <td class="px-4 py-3">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="font-semibold text-slate-900">${c.player || 'Unknown'}</span>
+                ${c.rc ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-100 text-indigo-700">RC</span>` : ''}
+                ${c.listedOnEbay && !c.sold ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">EBAY</span>` : ''}
+                ${c.sold ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-700">SOLD</span>` : ''}
+                ${hasImg ? `<button type="button" data-img-id="${c.id}" class="btn-open-img text-slate-400 hover:text-indigo-600 transition p-0.5" title="View Card Image">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><circle cx="12" cy="13" r="3"/></svg>
+                </button>` : ''}
+              </div>
+              <div class="text-xs text-slate-500 sm:hidden truncate">${c.setName || ''}${c.parallel ? ' • ' + c.parallel : ''}</div>
+            </td>
+            <td class="px-3 py-3 hidden sm:table-cell">
+              <div class="text-slate-800 font-medium truncate max-w-[220px]">${c.setName || '—'}</div>
+              ${c.parallel ? `<div class="text-xs text-slate-500">${c.parallel}</div>` : ''}
+            </td>
+            <td class="px-3 py-3 hidden md:table-cell text-slate-600 font-mono text-xs">${c.cardNumber || '—'}</td>
+            <td class="px-3 py-3 hidden md:table-cell text-slate-700 text-xs">${c.graded && c.grade ? c.grade : 'Raw'}</td>
+            <td class="px-3 py-3 text-right font-semibold text-slate-800">$${Number(c.totalPrice || 0).toFixed(2)}</td>
+            <td class="px-4 py-3 text-right text-slate-600">${c.quantity || 1}</td>
+          </tr>
+        `;
+      }).join('');
+
+      tbody.querySelectorAll('tr').forEach(tr => {
+        tr.addEventListener('click', (e) => {
+          const imgBtn = e.target.closest('.btn-open-img');
+          if (imgBtn) {
+            e.stopPropagation();
+            const card = cards.find(x => x.id === imgBtn.dataset.imgId);
+            if (card) openLightbox(card);
+            return;
+          }
+          selectedCardId = tr.dataset.id;
+          renderTable();
+          renderDetailPanel();
+          openDetailMobile();
+        });
+      });
+    }
+
+    function renderDetailPanel() {
+      const container = document.getElementById('detail-content');
+      const card = cards.find(c => c.id === selectedCardId);
+      if (!card) {
+        document.getElementById('detail-subtitle').textContent = 'Select a card to edit';
+        container.innerHTML = `<div class="text-center text-slate-400 py-12 text-sm">Select a card from the list to view or edit details.</div>`;
+        return;
+      }
+      document.getElementById('detail-subtitle').textContent = `${card.setName || 'Unassigned Set'} ${card.cardNumber ? '#' + card.cardNumber : ''}`;
+
+      container.innerHTML = `
+        <!-- Card Images Preview -->
+        <div class="grid grid-cols-2 gap-2">
+          <div class="aspect-[3/4] rounded-xl bg-slate-100 border border-slate-200 overflow-hidden flex items-center justify-center relative">
+            ${card.frontImage ? `<img src="${card.frontImage}" class="w-full h-full object-cover cursor-pointer" id="detail-front-preview" />` : `<span class="text-xs text-slate-400">No Front</span>`}
+          </div>
+          <div class="aspect-[3/4] rounded-xl bg-slate-100 border border-slate-200 overflow-hidden flex items-center justify-center relative">
+            ${card.backImage ? `<img src="${card.backImage}" class="w-full h-full object-cover cursor-pointer" id="detail-back-preview" />` : `<span class="text-xs text-slate-400">No Back</span>`}
+          </div>
+        </div>
+
+        <!-- Upload Image Controls -->
+        <div class="grid grid-cols-2 gap-2">
+          <label class="cursor-pointer py-1.5 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold text-center transition">
+            Upload Front
+            <input type="file" accept="image/*" id="upload-front-input" class="hidden" />
+          </label>
+          <label class="cursor-pointer py-1.5 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold text-center transition">
+            Upload Back
+            <input type="file" accept="image/*" id="upload-back-input" class="hidden" />
+          </label>
+        </div>
+
+        ${!card.sold ? `
+        <button id="btn-list-on-ebay" type="button" class="w-full py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold text-sm shadow-sm transition">
+          List on eBay
+        </button>` : ''}
+
+        <!-- Editable Fields -->
+        <div class="space-y-3 text-sm pt-1">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1">Player</label>
+            <input id="d-player" type="text" value="${card.player || ''}" class="w-full rounded-xl border border-slate-300 px-3 py-1.5" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-xs font-semibold text-slate-500 mb-1">Team</label>
+              <input id="d-team" type="text" value="${card.team || ''}" class="w-full rounded-xl border border-slate-300 px-3 py-1.5" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-500 mb-1">Card #</label>
+              <input id="d-number" type="text" value="${card.cardNumber || ''}" class="w-full rounded-xl border border-slate-300 px-3 py-1.5" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1">Set</label>
+            <input id="d-set" type="text" value="${card.setName || ''}" class="w-full rounded-xl border border-slate-300 px-3 py-1.5" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-xs font-semibold text-slate-500 mb-1">Parallel</label>
+              <input id="d-parallel" type="text" value="${card.parallel || ''}" class="w-full rounded-xl border border-slate-300 px-3 py-1.5" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-500 mb-1">Rainbow</label>
+              <input id="d-rainbow" type="text" value="${card.rainbow || ''}" class="w-full rounded-xl border border-slate-300 px-3 py-1.5" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-xs font-semibold text-slate-500 mb-1">Price Paid ($)</label>
+              <input id="d-price" type="number" step="0.01" value="${card.totalPrice ?? 0}" class="w-full rounded-xl border border-slate-300 px-3 py-1.5" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-500 mb-1">Qty</label>
+              <input id="d-qty" type="number" min="1" value="${card.quantity ?? 1}" class="w-full rounded-xl border border-slate-300 px-3 py-1.5" />
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-4 py-1">
+            <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+              <input id="d-rc" type="checkbox" ${card.rc ? 'checked' : ''} class="rounded border-slate-300 text-indigo-600" /> RC
+            </label>
+            <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+              <input id="d-graded" type="checkbox" ${card.graded ? 'checked' : ''} class="rounded border-slate-300 text-indigo-600" /> Graded
+            </label>
+            <label class="flex items-center gap-2 text-xs font-semibold text-amber-700 cursor-pointer">
+              <input id="d-ebay" type="checkbox" ${card.listedOnEbay ? 'checked' : ''} class="rounded border-slate-300 text-amber-500" /> Listed on eBay
+            </label>
+            <label class="flex items-center gap-2 text-xs font-semibold text-emerald-700 cursor-pointer">
+              <input id="d-sold" type="checkbox" ${card.sold ? 'checked' : ''} class="rounded border-slate-300 text-emerald-600" /> Sold
+            </label>
+          </div>
+
+          <!-- eBay Item # (visible when Listed on eBay is checked) -->
+          <div id="d-ebay-box" class="${card.listedOnEbay ? '' : 'hidden'} bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2">
+            <label class="block text-xs font-semibold text-amber-900">eBay Item #</label>
+            <div class="flex gap-1.5">
+              <input id="d-ebay-item" type="text" value="${card.ebayItemNumber || ''}" placeholder="e.g. 123456789012" class="flex-1 min-w-0 rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs" />
+              <button id="btn-open-ebay-link" type="button" title="Open on eBay" class="px-2.5 rounded-lg border border-amber-300 bg-white hover:bg-amber-100 text-amber-800">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 3h7m0 0v7m0-7L10 14M5 7H3v14h14v-2"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Grade Box -->
+          <div id="d-grade-box" class="${card.graded ? '' : 'hidden'} grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-xs font-semibold text-slate-500 mb-1">Grade</label>
+              <input id="d-grade" type="text" value="${card.grade || ''}" placeholder="PSA 10" class="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-500 mb-1">Cert #</label>
+              <input id="d-cert" type="text" value="${card.certNumber || ''}" class="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs" />
+            </div>
+          </div>
+
+          <!-- Sold Box -->
+          <div id="d-sold-box" class="${card.sold ? '' : 'hidden'} bg-emerald-50 border border-emerald-200 rounded-xl p-3 grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-xs font-semibold text-emerald-900 mb-1">Sell Price ($)</label>
+              <input id="d-sell-price" type="number" step="0.01" value="${card.sellPrice ?? ''}" class="w-full rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-xs" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-emerald-900 mb-1">Sell Date</label>
+              <input id="d-sell-date" type="date" value="${card.sellDate || ''}" class="w-full rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-xs" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1">Condition / Notes</label>
+            <textarea id="d-notes" rows="2" class="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs">${card.conditionNotes || ''}</textarea>
+          </div>
+
+          <div class="flex gap-2 pt-2">
+            <button id="btn-save-card" class="flex-1 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm transition">Save Changes</button>
+            <button id="btn-delete-card" class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-semibold text-sm transition">Delete</button>
+          </div>
+        </div>
+      `;
+
+      // Bind detail panel events
+      document.getElementById('detail-front-preview')?.addEventListener('click', () => openLightbox(card));
+      document.getElementById('detail-back-preview')?.addEventListener('click', () => openLightbox(card));
+
+      document.getElementById('d-ebay').addEventListener('change', (e) => {
+        document.getElementById('d-ebay-box').classList.toggle('hidden', !e.target.checked);
+      });
+      document.getElementById('d-graded').addEventListener('change', (e) => {
+        document.getElementById('d-grade-box').classList.toggle('hidden', !e.target.checked);
+      });
+      document.getElementById('d-sold').addEventListener('change', (e) => {
+        document.getElementById('d-sold-box').classList.toggle('hidden', !e.target.checked);
+      });
+
+      document.getElementById('btn-open-ebay-link')?.addEventListener('click', () => {
+        const item = document.getElementById('d-ebay-item').value.trim();
+        if (item) window.open(`https://www.ebay.com/itm/${encodeURIComponent(item)}`, '_blank', 'noopener');
+      });
+
+      document.getElementById('btn-list-on-ebay')?.addEventListener('click', () => openEbayModal(card));
+
+      document.getElementById('upload-front-input').addEventListener('change', async (e) => {
+        const file = e.target.files[0]; if (!file) return;
+        showToast('Uploading front image...');
+        const url = await db.uploadImage(file, 'front');
+        if (url) { card.frontImage = url; saveJson(STORAGE_KEY, cards); await db.updateCard(card.id, card); renderTable(); renderDetailPanel(); showToast('Front image saved'); }
+      });
+
+      document.getElementById('upload-back-input').addEventListener('change', async (e) => {
+        const file = e.target.files[0]; if (!file) return;
+        showToast('Uploading back image...');
+        const url = await db.uploadImage(file, 'back');
+        if (url) { card.backImage = url; saveJson(STORAGE_KEY, cards); await db.updateCard(card.id, card); renderTable(); renderDetailPanel(); showToast('Back image saved'); }
+      });
+
+      document.getElementById('btn-save-card').addEventListener('click', async () => {
+        Object.assign(card, {
+          player: document.getElementById('d-player').value.trim(),
+          team: document.getElementById('d-team').value.trim(),
+          cardNumber: document.getElementById('d-number').value.trim(),
+          setName: document.getElementById('d-set').value.trim(),
+          parallel: document.getElementById('d-parallel').value.trim(),
+          rainbow: document.getElementById('d-rainbow').value.trim(),
+          totalPrice: Number(document.getElementById('d-price').value) || 0,
+          quantity: Math.max(1, parseInt(document.getElementById('d-qty').value, 10) || 1),
+          rc: document.getElementById('d-rc').checked,
+          graded: document.getElementById('d-graded').checked,
+          grade: document.getElementById('d-grade').value.trim(),
+          certNumber: document.getElementById('d-cert').value.trim(),
+          listedOnEbay: document.getElementById('d-ebay').checked,
+          ebayItemNumber: document.getElementById('d-ebay-item').value.trim(),
+          sold: document.getElementById('d-sold').checked,
+          sellPrice: document.getElementById('d-sell-price').value,
+          sellDate: document.getElementById('d-sell-date').value,
+          conditionNotes: document.getElementById('d-notes').value.trim()
+        });
+        saveJson(STORAGE_KEY, cards);
+        await db.updateCard(card.id, card);
+        renderSidebarControls(); renderTable(); renderDetailPanel();
+        showToast('Card saved');
+      });
+
+      document.getElementById('btn-delete-card').addEventListener('click', async () => {
+        cards = cards.filter(x => x.id !== card.id);
+        saveJson(STORAGE_KEY, cards);
+        await db.deleteCard(card.id);
+        selectedCardId = cards[0]?.id || null;
+        renderSidebarControls(); renderTable(); renderDetailPanel();
+        showToast('Card deleted');
+      });
+    }
+
+    // -----------------------------------------------------------------
+    // Modals & Responsive Helpers
+    // -----------------------------------------------------------------
+    function openLightbox(card) {
+      const front = document.getElementById('lightbox-front');
+      const back = document.getElementById('lightbox-back');
+      front.src = card.frontImage || ''; front.classList.toggle('hidden', !card.frontImage);
+      back.src = card.backImage || ''; back.classList.toggle('hidden', !card.backImage);
+      document.getElementById('lightbox-modal').classList.remove('hidden');
+    }
+
+    function openEbayModal(card) {
+      const title = `${card.setName || ''} ${card.player || ''} ${card.parallel || ''} ${card.cardNumber ? '#' + card.cardNumber : ''} ${card.rc ? 'RC' : ''} ${card.graded && card.grade ? card.grade : ''}`.replace(/\s+/g, ' ').trim();
+      const desc = `For sale: ${title}.\nTeam: ${card.team || 'N/A'}\nCondition: ${card.graded && card.grade ? card.grade : (card.conditionNotes || 'Raw / See photos')}\nShips securely in a penny sleeve and top loader.`;
+      document.getElementById('ebay-draft-title').value = title;
+      document.getElementById('ebay-draft-desc').value = desc;
+      document.getElementById('ebay-draft-item').value = card.ebayItemNumber || '';
+      document.getElementById('ebay-draft-price').value = card.ebayPrice || '';
+      document.getElementById('ebay-modal').classList.remove('hidden');
+    }
+
+    function openSidebarMobile() {
+      document.getElementById('left-sidebar').classList.remove('-translate-x-full');
+      document.getElementById('sidebar-backdrop').classList.remove('hidden');
+    }
+    function closeSidebarMobile() {
+      document.getElementById('left-sidebar').classList.add('-translate-x-full');
+      document.getElementById('sidebar-backdrop').classList.add('hidden');
+    }
+    function openDetailMobile() {
+      document.getElementById('detail-panel').classList.remove('translate-x-full');
+    }
+    function closeDetailMobile() {
+      document.getElementById('detail-panel').classList.add('translate-x-full');
+    }
+
+    // -----------------------------------------------------------------
+    // Event Wiring
+    // -----------------------------------------------------------------
+    document.getElementById('btn-open-sidebar').addEventListener('click', openSidebarMobile);
+    document.getElementById('btn-close-sidebar').addEventListener('click', closeSidebarMobile);
+    document.getElementById('sidebar-backdrop').addEventListener('click', closeSidebarMobile);
+    document.getElementById('btn-close-detail').addEventListener('click', closeDetailMobile);
+    document.getElementById('btn-toggle-detail-strip').addEventListener('click', () => {
+      document.getElementById('detail-panel').classList.toggle('lg:hidden');
+    });
+
+    document.getElementById('btn-close-lightbox').addEventListener('click', () => document.getElementById('lightbox-modal').classList.add('hidden'));
+    document.getElementById('lightbox-modal').addEventListener('click', (e) => { if (e.target.id === 'lightbox-modal') e.target.classList.add('hidden'); });
+
+    document.getElementById('search-input').addEventListener('input', (e) => { searchQuery = e.target.value; renderTable(); });
+    document.getElementById('set-select').addEventListener('change', (e) => { currentSet = e.target.value; renderTable(); });
+    document.getElementById('rainbow-select').addEventListener('change', (e) => { currentRainbow = e.target.value; renderTable(); });
+
+    document.querySelectorAll('.status-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentStatus = btn.dataset.status;
+        document.querySelectorAll('.status-btn').forEach(b => b.className = 'status-btn w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-100 transition');
+        btn.className = 'status-btn w-full text-left px-3 py-2 rounded-xl text-sm font-medium bg-indigo-50 text-indigo-700 transition';
+        renderTable();
+        closeSidebarMobile();
+      });
+    });
+
+    // Rainbow Add
+    document.getElementById('btn-new-rainbow').addEventListener('click', () => document.getElementById('new-rainbow-box').classList.toggle('hidden'));
+    document.getElementById('btn-save-rainbow').addEventListener('click', () => {
+      const name = document.getElementById('new-rainbow-name').value.trim();
+      if (!name) return;
+      if (!customRainbows.includes(name)) { customRainbows.push(name); saveJson(RAINBOW_KEY, customRainbows); db.addRainbow(name); }
+      currentRainbow = name; document.getElementById('new-rainbow-name').value = ''; document.getElementById('new-rainbow-box').classList.add('hidden');
+      renderSidebarControls(); renderTable();
+    });
+
+    // Add Card Modal
+    const addModal = document.getElementById('add-modal');
+    document.getElementById('btn-open-add').addEventListener('click', () => { addModal.classList.remove('hidden'); closeSidebarMobile(); });
+    document.getElementById('btn-close-add-modal').addEventListener('click', () => addModal.classList.add('hidden'));
+    document.getElementById('btn-cancel-add').addEventListener('click', () => addModal.classList.add('hidden'));
+    document.getElementById('btn-submit-add').addEventListener('click', async () => {
+      const player = document.getElementById('add-player').value.trim();
+      if (!player) return showToast('Player name is required');
+      const newCard = {
+        id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+        player,
+        team: document.getElementById('add-team').value.trim(),
+        cardNumber: document.getElementById('add-number').value.trim(),
+        setName: document.getElementById('add-set').value.trim(),
+        parallel: document.getElementById('add-parallel').value.trim(),
+        totalPrice: Number(document.getElementById('add-price').value) || 0,
+        quantity: 1,
+        rc: document.getElementById('add-rc').checked,
+        listedOnEbay: false, sold: false, graded: false
+      };
+      const saved = await db.insertCard(newCard);
+      cards.unshift(saved);
+      selectedCardId = saved.id;
+      saveJson(STORAGE_KEY, cards);
+      addModal.classList.add('hidden');
+      ['add-player', 'add-team', 'add-number', 'add-set', 'add-parallel', 'add-price'].forEach(id => document.getElementById(id).value = '');
+      document.getElementById('add-rc').checked = false;
+      renderSidebarControls(); renderTable(); renderDetailPanel();
+      showToast('Card added');
+    });
+
+    // eBay Modal
+    document.getElementById('btn-close-ebay-modal').addEventListener('click', () => document.getElementById('ebay-modal').classList.add('hidden'));
+    document.getElementById('btn-cancel-ebay').addEventListener('click', () => document.getElementById('ebay-modal').classList.add('hidden'));
+    document.getElementById('btn-copy-ebay-title').addEventListener('click', () => copyText(document.getElementById('ebay-draft-title').value));
+    document.getElementById('btn-copy-ebay-desc').addEventListener('click', () => copyText(document.getElementById('ebay-draft-desc').value));
+    document.getElementById('btn-open-ebay-draft-link').addEventListener('click', () => {
+      const item = document.getElementById('ebay-draft-item').value.trim();
+      if (item) window.open(`https://www.ebay.com/itm/${encodeURIComponent(item)}`, '_blank', 'noopener');
+    });
+    document.getElementById('btn-mark-listed-ebay').addEventListener('click', async () => {
+      const card = cards.find(c => c.id === selectedCardId);
+      if (!card) return;
+      card.listedOnEbay = true;
+      card.ebayItemNumber = document.getElementById('ebay-draft-item').value.trim();
+      card.ebayPrice = document.getElementById('ebay-draft-price').value;
+      saveJson(STORAGE_KEY, cards);
+      await db.updateCard(card.id, card);
+      document.getElementById('ebay-modal').classList.add('hidden');
+      renderTable(); renderDetailPanel();
+      showToast('Marked as listed on eBay');
+    });
+
+    // Import / Export CSV
+    document.getElementById('btn-import-csv').addEventListener('click', () => document.getElementById('csv-file-input').click());
+    document.getElementById('csv-file-input').addEventListener('change', async (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      const rows = parseCsv(await file.text());
+      for (const r of rows) {
+        if (!r.player) continue;
+        const saved = await db.insertCard({
+          player: r.player, team: r.team || '', setName: r.set || r['set name'] || '',
+          cardNumber: r['card #'] || r.cardnumber || r.number || '', parallel: r.parallel || '',
+          rc: /^(1|true|yes|y)$/i.test(r.rc || ''), totalPrice: Number(r.price || r['total price'] || 0), quantity: 1
+        });
+        cards.unshift(saved);
+      }
+      saveJson(STORAGE_KEY, cards); renderSidebarControls(); renderTable();
+      showToast(`Imported ${rows.length} rows`);
+      e.target.value = '';
+    });
+
+    document.getElementById('btn-export-csv').addEventListener('click', () => {
+      const headers = ['Player', 'Team', 'Set', 'Card #', 'Parallel', 'RC', 'Price', 'Qty', 'Grade', 'eBay Listed', 'eBay Item #', 'Sold'];
+      const lines = [headers.join(',')].concat(cards.map(c => [c.player, c.team, c.setName, c.cardNumber, c.parallel, c.rc, c.totalPrice, c.quantity, c.grade, c.listedOnEbay, c.ebayItemNumber, c.sold].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')));
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
+      a.download = 'cardstackdb_export.csv';
+      a.click();
+    });
+
+    // Checklist / Parallels Upload Modal
+    const clModal = document.getElementById('checklist-modal');
+    function openUploadModal(mode) {
+      uploadMode = mode;
+      pendingCsvRows = [];
+      document.getElementById('cl-modal-title').textContent = mode === 'checklist' ? 'Upload Checklist CSV' : 'Upload Parallels CSV';
+      document.getElementById('checklist-set-name').value = currentSet || '';
+      document.getElementById('checklist-preview-count').textContent = '';
+      document.getElementById('checklist-file-input').value = '';
+      clModal.classList.remove('hidden');
+      closeSidebarMobile();
+    }
+    document.getElementById('btn-upload-checklist').addEventListener('click', () => openUploadModal('checklist'));
+    document.getElementById('btn-upload-parallels').addEventListener('click', () => openUploadModal('parallels'));
+    document.getElementById('btn-close-cl-modal').addEventListener('click', () => clModal.classList.add('hidden'));
+    document.getElementById('btn-cancel-cl').addEventListener('click', () => clModal.classList.add('hidden'));
+    document.getElementById('checklist-file-input').addEventListener('change', async (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      pendingCsvRows = parseCsv(await file.text());
+      document.getElementById('checklist-preview-count').textContent = `Ready to import ${pendingCsvRows.length} rows.`;
+    });
+    document.getElementById('btn-confirm-checklist-upload').addEventListener('click', () => {
+      const setName = document.getElementById('checklist-set-name').value.trim();
+      if (!setName || !pendingCsvRows.length) return;
+      if (uploadMode === 'checklist') {
+        checklists[setName] = pendingCsvRows.map(r => ({ cardNumber: r['card #'] || r.cardnumber || r.number || '', player: r.player || '', team: r.team || '', rc: /^(1|true|yes|y)$/i.test(r.rc || '') }));
+        saveJson(CHECKLIST_KEY, checklists);
+        db.saveChecklist(setName, checklists[setName]);
+      } else {
+        parallelsBySet[setName] = pendingCsvRows.map(r => ({ name: r.parallel || r.name || '', printRun: r['print run'] || r.printrun || '' })).filter(p => p.name);
+        saveJson(PARALLEL_KEY, parallelsBySet);
+        db.saveParallels(setName, parallelsBySet[setName]);
+      }
+      currentSet = setName; clModal.classList.add('hidden'); renderSidebarControls(); renderTable();
+      showToast('Saved to Supabase');
+    });
+
+    // Checklist / Parallels Editor Modal
+    const editorModal = document.getElementById('editor-modal');
+    function renderEditorRows() {
+      const s = document.getElementById('editor-set-select').value;
+      const box = document.getElementById('editor-rows');
+      if (editorMode === 'checklist') {
+        const rows = checklists[s] || [];
+        box.innerHTML = rows.map(r => `
+          <div class="editor-row flex gap-2">
+            <input class="ed-num w-20 rounded-lg border border-slate-300 px-2 py-1 text-xs" value="${r.cardNumber || ''}" placeholder="#" />
+            <input class="ed-player flex-1 rounded-lg border border-slate-300 px-2 py-1 text-xs" value="${r.player || ''}" placeholder="Player" />
+            <input class="ed-team w-32 rounded-lg border border-slate-300 px-2 py-1 text-xs" value="${r.team || ''}" placeholder="Team" />
+          </div>`).join('');
+      } else {
+        const rows = parallelsBySet[s] || [];
+        box.innerHTML = rows.map(r => `
+          <div class="editor-row flex gap-2">
+            <input class="ed-name flex-1 rounded-lg border border-slate-300 px-2 py-1 text-xs" value="${r.name || ''}" placeholder="Parallel Name" />
+            <input class="ed-pr w-28 rounded-lg border border-slate-300 px-2 py-1 text-xs" value="${r.printRun || ''}" placeholder="/99" />
+          </div>`).join('');
+      }
+    }
+    function openEditorModal(mode) {
+      editorMode = mode;
+      document.getElementById('editor-modal-title').textContent = mode === 'checklist' ? 'Edit Set Checklist' : 'Edit Set Parallels';
+      const setNames = [...new Set([...Object.keys(checklists), ...Object.keys(parallelsBySet), ...cards.map(c => c.setName).filter(Boolean)])].sort();
+      const sel = document.getElementById('editor-set-select');
+      sel.innerHTML = setNames.map(s => `<option value="${s}" ${s === currentSet ? 'selected' : ''}>${s}</option>`).join('');
+      renderEditorRows();
+      editorModal.classList.remove('hidden');
+      closeSidebarMobile();
+    }
+    document.getElementById('btn-edit-checklist').addEventListener('click', () => openEditorModal('checklist'));
+    document.getElementById('btn-edit-parallels').addEventListener('click', () => openEditorModal('parallels'));
+    document.getElementById('editor-set-select').addEventListener('change', renderEditorRows);
+    document.getElementById('btn-close-editor-modal').addEventListener('click', () => editorModal.classList.add('hidden'));
+    document.getElementById('btn-cancel-editor').addEventListener('click', () => editorModal.classList.add('hidden'));
+    document.getElementById('btn-editor-add-row').addEventListener('click', () => {
+      const div = document.createElement('div');
+      div.className = 'editor-row flex gap-2';
+      div.innerHTML = editorMode === 'checklist'
+        ? `<input class="ed-num w-20 rounded-lg border border-slate-300 px-2 py-1 text-xs" placeholder="#" /><input class="ed-player flex-1 rounded-lg border border-slate-300 px-2 py-1 text-xs" placeholder="Player" /><input class="ed-team w-32 rounded-lg border border-slate-300 px-2 py-1 text-xs" placeholder="Team" />`
+        : `<input class="ed-name flex-1 rounded-lg border border-slate-300 px-2 py-1 text-xs" placeholder="Parallel Name" /><input class="ed-pr w-28 rounded-lg border border-slate-300 px-2 py-1 text-xs" placeholder="/99" />`;
+      document.getElementById('editor-rows').appendChild(div);
+    });
+    document.getElementById('btn-save-editor-modal').addEventListener('click', () => {
+      const s = document.getElementById('editor-set-select').value;
+      if (!s) return;
+      const rows = [...document.querySelectorAll('#editor-rows .editor-row')];
+      if (editorMode === 'checklist') {
+        checklists[s] = rows.map(r => ({ cardNumber: r.querySelector('.ed-num').value.trim(), player: r.querySelector('.ed-player').value.trim(), team: r.querySelector('.ed-team').value.trim(), rc: false }));
+        saveJson(CHECKLIST_KEY, checklists);
+        db.saveChecklist(s, checklists[s]);
+      } else {
+        parallelsBySet[s] = rows.map(r => ({ name: r.querySelector('.ed-name').value.trim(), printRun: r.querySelector('.ed-pr').value.trim() })).filter(p => p.name);
+        saveJson(PARALLEL_KEY, parallelsBySet);
+        db.saveParallels(s, parallelsBySet[s]);
+      }
+      editorModal.classList.add('hidden'); renderSidebarControls(); renderTable();
+      showToast('Set updated');
+    });
+
+    // -----------------------------------------------------------------
+    // Initial Render & Hydrate from Supabase
+    // -----------------------------------------------------------------
+    renderSidebarControls();
+    renderTable();
+    renderDetailPanel();
+
+    (async () => {
+      const [remoteCards, remoteRainbows, remoteSetsData] = await Promise.all([
+        db.fetchCards(),
+        db.fetchRainbows(),
+        db.fetchChecklistsAndParallels()
+      ]);
+      if (remoteCards && remoteCards.length > 0) {
+        cards = remoteCards;
+        selectedCardId = cards[0]?.id || null;
+        saveJson(STORAGE_KEY, cards);
+      }
+      if (remoteRainbows) {
+        customRainbows = remoteRainbows;
+        saveJson(RAINBOW_KEY, customRainbows);
+      }
+      if (remoteSetsData) {
+        checklists = remoteSetsData.checklists;
+        parallelsBySet = remoteSetsData.parallelsBySet;
+        saveJson(CHECKLIST_KEY, checklists);
+        saveJson(PARALLEL_KEY, parallelsBySet);
+      }
+      renderSidebarControls();
+      renderTable();
+      renderDetailPanel();
+    })();
+  </script>
+</body>
+</html>
