@@ -509,7 +509,7 @@
         <label class="block text-[10px] uppercase tracking-wider theme-text-muted mb-1">Set Name</label>
         <input id="checklist-set-name" type="text" class="w-full theme-input border rounded-lg px-2.5 py-1.5" />
       </div>
-      <input id="checklist-csv-file" type="file" accept=".csv,text/csv" class="w-full theme-input border rounded-lg p-2" />
+      <input id="checklist-csv-file" type="file" accept=".csv,.txt,text/csv,text/plain" class="w-full theme-input border rounded-lg p-2 cursor-pointer" />
       <p id="checklist-upload-status" class="text-[11px] theme-text-muted">Select a CSV file to upload.</p>
       <div id="checklist-mapping-box" class="hidden theme-surface-alt border theme-border rounded-lg p-3 space-y-2">
         <div class="text-[10px] uppercase tracking-wider theme-text-muted font-semibold">Match CSV Columns to Database Fields</div>
@@ -1832,100 +1832,25 @@
     document.getElementById('btn-close-checklist-modal').addEventListener('click', () => clModal.classList.add('hidden'));
     document.getElementById('btn-cancel-checklist-modal').addEventListener('click', () => clModal.classList.add('hidden'));
     document.getElementById('checklist-csv-file').addEventListener('change', async (e) => {
-      const f = e.target.files?.[0]; if (!f) return;
-      pendingCsvRows = parseCsv(await f.text());
-      pendingCsvHeaders = pendingCsvRows.length ? Object.keys(pendingCsvRows[0]) : [];
-      document.getElementById('checklist-upload-status').textContent = `Loaded ${pendingCsvRows.length} rows from ${f.name}.`;
-      renderChecklistColumnMapper();
-    });
-    document.getElementById('btn-confirm-checklist-upload').addEventListener('click', () => {
-      const setName = document.getElementById('checklist-set-name').value.trim();
-      if (!setName || !pendingCsvRows.length) return;
-      if (uploadMode === 'checklist') {
-        const numCol = document.getElementById('map-card-number')?.value || '';
-        const playerCol = document.getElementById('map-player')?.value || '';
-        const teamCol = document.getElementById('map-team')?.value || '';
-        const rcCol = document.getElementById('map-rc')?.value || '';
-        checklists[setName] = pendingCsvRows.map(r => ({
-          cardNumber: numCol ? (r[numCol] || '') : (r['card #'] || r.cardnumber || r.number || ''),
-          player: playerCol ? (r[playerCol] || '') : (r.player || ''),
-          team: teamCol ? (r[teamCol] || '') : (r.team || ''),
-          rc: /^(1|true|yes|y)$/i.test(rcCol ? (r[rcCol] || '') : (r.rc || ''))
-        }));
-        saveJson(CHECKLIST_KEY, checklists);
-        db.saveChecklist(setName, checklists[setName]);
-      } else {
-        const nameCol = document.getElementById('map-parallel-name')?.value || '';
-        const prCol = document.getElementById('map-print-run')?.value || '';
-        parallelsBySet[setName] = pendingCsvRows.map(r => ({
-          name: nameCol ? (r[nameCol] || '') : (r.parallel || r.name || ''),
-          printRun: prCol ? (r[prCol] || '') : (r['print run'] || r.printrun || '')
-        })).filter(p => p.name);
-        saveJson(PARALLEL_KEY, parallelsBySet);
-        db.saveParallels(setName, parallelsBySet[setName]);
+      const statusEl = document.getElementById('checklist-upload-status');
+      const f = e.target.files?.[0];
+      if (!f) {
+        statusEl.textContent = 'No file selected.';
+        return;
       }
-      currentSet = setName; clModal.classList.add('hidden'); renderSidebarControls(); renderTable();
-    });
-
-    // Editor Modal (Checklist & Parallels)
-    const editorModal = document.getElementById('editor-modal');
-    const openEditor = (mode) => {
-      editorMode = mode;
-      document.getElementById('editor-modal-title').textContent = mode === 'checklist' ? 'Checklist Editor' : 'Parallels Editor';
-      const sets = [...new Set([...Object.keys(checklists), ...Object.keys(parallelsBySet), ...cards.map(c => c.set).filter(Boolean)])].sort();
-      const sel = document.getElementById('editor-set-select');
-      sel.innerHTML = sets.map(s => `<option value="${escapeHtml(s)}" ${s === currentSet ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('');
-      renderEditorRows();
-      editorModal.classList.remove('hidden');
-    };
-    const renderEditorRows = () => {
-      const s = document.getElementById('editor-set-select').value;
-      const rows = editorMode === 'checklist' ? (checklists[s] || []) : (parallelsBySet[s] || []);
-      const wrap = document.getElementById('editor-rows');
-      wrap.innerHTML = rows.map(r => editorMode === 'checklist'
-        ? `<div class="grid grid-cols-12 gap-2 editor-row"><input class="col-span-2 theme-input border rounded px-2 py-1 ed-num" value="${escapeHtml(r.cardNumber || '')}" placeholder="#" /><input class="col-span-5 theme-input border rounded px-2 py-1 ed-player" value="${escapeHtml(r.player || '')}" placeholder="Player" /><input class="col-span-4 theme-input border rounded px-2 py-1 ed-team" value="${escapeHtml(r.team || '')}" placeholder="Team" /><button type="button" class="col-span-1 text-red-500 ed-del">&times;</button></div>`
-        : `<div class="grid grid-cols-12 gap-2 editor-row"><input class="col-span-7 theme-input border rounded px-2 py-1 ed-name" value="${escapeHtml(r.name || '')}" placeholder="Parallel name" /><input class="col-span-4 theme-input border rounded px-2 py-1 ed-pr" value="${escapeHtml(r.printRun || '')}" placeholder="Print run" /><button type="button" class="col-span-1 text-red-500 ed-del">&times;</button></div>`
-      ).join('');
-      wrap.querySelectorAll('.ed-del').forEach(b => b.addEventListener('click', () => b.closest('.editor-row').remove()));
-    };
-    document.getElementById('btn-open-checklist-editor').addEventListener('click', () => openEditor('checklist'));
-    document.getElementById('btn-open-parallel-editor').addEventListener('click', () => openEditor('parallels'));
-    document.getElementById('editor-set-select').addEventListener('change', renderEditorRows);
-    document.getElementById('btn-editor-add-row').addEventListener('click', () => {
-      const wrap = document.getElementById('editor-rows');
-      const div = document.createElement('div');
-      div.className = 'grid grid-cols-12 gap-2 editor-row';
-      div.innerHTML = editorMode === 'checklist'
-        ? '<input class="col-span-2 theme-input border rounded px-2 py-1 ed-num" placeholder="#" /><input class="col-span-5 theme-input border rounded px-2 py-1 ed-player" placeholder="Player" /><input class="col-span-4 theme-input border rounded px-2 py-1 ed-team" placeholder="Team" /><button type="button" class="col-span-1 text-red-500 ed-del">&times;</button>'
-        : '<input class="col-span-7 theme-input border rounded px-2 py-1 ed-name" placeholder="Parallel name" /><input class="col-span-4 theme-input border rounded px-2 py-1 ed-pr" placeholder="Print run" /><button type="button" class="col-span-1 text-red-500 ed-del">&times;</button>';
-      div.querySelector('.ed-del').addEventListener('click', () => div.remove());
-      wrap.appendChild(div);
-    });
-    document.getElementById('btn-close-editor-modal').addEventListener('click', () => editorModal.classList.add('hidden'));
-    document.getElementById('btn-cancel-editor-modal').addEventListener('click', () => editorModal.classList.add('hidden'));
-    document.getElementById('btn-save-editor-modal').addEventListener('click', () => {
-      const s = document.getElementById('editor-set-select').value;
-      if (!s) return;
-      const rows = [...document.querySelectorAll('#editor-rows .editor-row')];
-      if (editorMode === 'checklist') {
-        checklists[s] = rows.map(r => ({ cardNumber: r.querySelector('.ed-num').value.trim(), player: r.querySelector('.ed-player').value.trim(), team: r.querySelector('.ed-team').value.trim(), rc: false }));
-        saveJson(CHECKLIST_KEY, checklists);
-        db.saveChecklist(s, checklists[s]);
-      } else {
-        parallelsBySet[s] = rows.map(r => ({ name: r.querySelector('.ed-name').value.trim(), printRun: r.querySelector('.ed-pr').value.trim() })).filter(p => p.name);
-        saveJson(PARALLEL_KEY, parallelsBySet);
-        db.saveParallels(s, parallelsBySet[s]);
-      }
-      editorModal.classList.add('hidden'); renderSidebarControls(); renderTable();
-    });
-
-    // Lightbox & Sold Modals
-    document.getElementById('btn-close-lightbox').addEventListener('click', () => document.getElementById('image-lightbox-modal').classList.add('hidden'));
-    document.getElementById('lightbox-btn-front').addEventListener('click', () => {
-      if (lightboxCard?.frontImage) {
-        lightboxSide = 'front';
-        document.getElementById('lightbox-img').src = lightboxCard.frontImage;
-        syncLightboxButtons();
+      try {
+        const text = await f.text();
+        pendingCsvRows = parseCsv(text);
+        pendingCsvHeaders = pendingCsvRows.length ? Object.keys(pendingCsvRows[0]) : [];
+        if (!pendingCsvRows.length) {
+          statusEl.textContent = `Loaded ${f.name}, but no data rows were found.`;
+        } else {
+          statusEl.textContent = `Loaded ${pendingCsvRows.length} rows from ${f.name}.`;
+        }
+        renderChecklistColumnMapper();
+      } catch (err) {
+        console.error('Checklist CSV read error:', err);
+        statusEl.textContent = `Could not read ${f.name}: ${err.message || err}`;
       }
     });
     document.getElementById('lightbox-btn-back').addEventListener('click', () => {
