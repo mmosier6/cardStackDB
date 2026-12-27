@@ -275,6 +275,17 @@
                 <input id="select-all-cards" type="checkbox" title="Select all visible cards" class="rounded border-slate-300 text-blue-600 cursor-pointer" />
               </th>
               <th class="sortable px-3 py-2.5 whitespace-nowrap" data-sort="player">Player <span class="sort-indicator ml-1 opacity-40"></span></th>
+              <th class="px-1.5 py-2.5 w-8 text-center" title="Image">
+                <svg class="w-3.5 h-3.5 mx-auto opacity-70" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z" />
+                </svg>
+              </th>
+              <th class="px-1.5 py-2.5 w-8 text-center" title="QR / Public Link">
+                <svg class="w-3.5 h-3.5 mx-auto opacity-70" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 4.5h5.25v5.25H3.75V4.5Zm0 10.5h5.25v5.25H3.75V15Zm10.5-10.5h5.25v5.25h-5.25V4.5Zm1.5 10.5h1.5v1.5h-1.5V15Zm2.25 0h1.5v1.5H18V15Zm-2.25 2.25h1.5v1.5h-1.5v-1.5Zm2.25 2.25h1.5v1.5H18v-1.5Zm-4.5-2.25h1.5v3.75h-1.5v-3.75Z" />
+                </svg>
+              </th>
               <th class="sortable px-3 py-2.5 whitespace-nowrap" data-sort="team">Team <span class="sort-indicator ml-1 opacity-40"></span></th>
               <th class="sortable px-3 py-2.5 whitespace-nowrap" data-sort="set">Set <span class="sort-indicator ml-1 opacity-40"></span></th>
               <th class="sortable px-3 py-2.5 whitespace-nowrap" data-sort="cardNumber">Card # <span class="sort-indicator ml-1 opacity-40"></span></th>
@@ -1172,15 +1183,24 @@
           <td class="px-3 py-2.5 font-semibold whitespace-nowrap">
             <span class="inline-flex items-center gap-1.5">
               <span>${escapeHtml(c.player)}</span>
-              ${(c.frontImage || c.backImage) ? `<button type="button" class="row-cam-btn text-blue-600 hover:text-blue-700" data-id="${escapeHtml(c.id)}" title="View Card Image" aria-label="View Card Image">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" />
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z" />
-                </svg>
-              </button>` : ''}
               ${c.listedOnEbay && !c.sold ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-100 text-amber-800">EBAY</span>' : ''}
               ${c.sold ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-100 text-emerald-700">SOLD</span>' : ''}
             </span>
+          </td>
+          <td class="px-1.5 py-2.5 w-8 text-center">
+            ${(c.frontImage || c.backImage) ? `<button type="button" class="row-cam-btn text-blue-600 hover:text-blue-700 inline-flex items-center justify-center" data-id="${escapeHtml(c.id)}" title="View Card Image" aria-label="View Card Image">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z" />
+              </svg>
+            </button>` : ''}
+          </td>
+          <td class="px-1.5 py-2.5 w-8 text-center">
+            <a href="${escapeHtml(`${window.location.origin}${window.location.pathname}?card=${encodeURIComponent(c.id)}`)}" target="_blank" rel="noopener noreferrer" class="row-qr-link theme-text-muted hover:text-blue-600 inline-flex items-center justify-center transition" title="Open QR Public Page" aria-label="Open QR Public Page">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 4.5h5.25v5.25H3.75V4.5Zm0 10.5h5.25v5.25H3.75V15Zm10.5-10.5h5.25v5.25h-5.25V4.5Zm1.5 10.5h1.5v1.5h-1.5V15Zm2.25 0h1.5v1.5H18V15Zm-2.25 2.25h1.5v1.5h-1.5v-1.5Zm2.25 2.25h1.5v1.5H18v-1.5Zm-4.5-2.25h1.5v3.75h-1.5v-3.75Z" />
+              </svg>
+            </a>
           </td>
           <td class="px-3 py-2.5 theme-text-secondary whitespace-nowrap">${escapeHtml(c.team || '—')}</td>
           <td class="px-3 py-2.5 theme-text-secondary whitespace-nowrap">${escapeHtml(c.set || '—')}</td>
@@ -1204,6 +1224,8 @@
         <tr class="missing-row text-amber-800 dark:text-amber-300">
           <td class="px-3 py-2 text-center w-9">—</td>
           <td class="px-3 py-2 font-semibold whitespace-nowrap">${escapeHtml(m.player || 'Unknown')} <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-100 text-amber-800">MISSING</span></td>
+          <td class="px-1.5 py-2 w-8 text-center"></td>
+          <td class="px-1.5 py-2 w-8 text-center"></td>
           <td class="px-3 py-2 whitespace-nowrap">${escapeHtml(m.team || '—')}</td>
           <td class="px-3 py-2 whitespace-nowrap">${escapeHtml(currentSet)}</td>
           <td class="px-3 py-2 font-mono whitespace-nowrap">${escapeHtml(m.cardNumber || '—')}</td>
@@ -1241,7 +1263,7 @@
 
       tbody.querySelectorAll('.card-row').forEach(row => {
         row.addEventListener('click', (e) => {
-          if (e.target.matches('input[type="checkbox"]') || e.target.closest('.row-cam-btn')) return;
+          if (e.target.matches('input[type="checkbox"]') || e.target.closest('.row-cam-btn') || e.target.closest('.row-qr-link')) return;
           selectedCardId = row.dataset.id;
           activeImageSide = 'front';
           if (rightCollapsed) { rightCollapsed = false; applyRightPanelState(); }
@@ -2611,7 +2633,7 @@
             <div><span class="block text-[10px] uppercase theme-text-muted">Rookie Card</span><strong>${data.rc ? 'Yes (RC)' : 'No'}</strong></div>
             <div><span class="block text-[10px] uppercase theme-text-muted">Print Run / Serial</span><strong class="font-mono">${escapeHtml(data.serialNumber || (data.printRun ? '/' + data.printRun : '—'))}</strong></div>
             <div><span class="block text-[10px] uppercase theme-text-muted">Cert #</span><strong class="font-mono">${escapeHtml(data.certNumber || '—')}</strong></div>
-            ${latestVal !== null ? `<div><span class="block text-[10px] uppercase theme-text-muted">Est. Current Value</span><strong>${formatCurrency(latestVal)}</strong></div>` : ''}
+            ${!hasAsking && latestVal !== null ? `<div><span class="block text-[10px] uppercase theme-text-muted">Est. Current Value</span><strong>${formatCurrency(latestVal)}</strong></div>` : ''}
             <div><span class="block text-[10px] uppercase theme-text-muted">Status</span><strong>${data.sold ? 'Sold' : data.listedOnEbay ? 'Listed on eBay' : 'In Collection'}</strong></div>
           </div>
           ${data.conditionNotes ? `<div class="pt-2 border-t theme-border"><span class="block text-[10px] uppercase theme-text-muted mb-0.5">Condition Notes</span><p class="theme-text-secondary">${escapeHtml(data.conditionNotes)}</p></div>` : ''}
