@@ -127,15 +127,17 @@
           </div>
         </div>
         <div class="flex items-center gap-1">
-          <button id="btn-sign-out" type="button" title="Sign Out"
-            class="hidden px-2 py-1 rounded-lg border theme-border theme-surface text-[10px] font-semibold theme-text-secondary hover:border-red-400 hover:text-red-500 transition">
-            Out
-          </button>
           <button id="btn-theme-toggle" type="button" title="Toggle Light / Dark Mode"
             class="p-1.5 rounded-lg border theme-border theme-surface theme-text-secondary hover:opacity-80 transition"></button>
         </div>
       </div>
-      <div id="auth-user-email" class="hidden text-[10px] theme-text-muted truncate -mt-2"></div>
+      <div id="auth-user-row" class="hidden flex items-center justify-between gap-2 -mt-2">
+        <div id="auth-user-email" class="text-[10px] theme-text-muted truncate min-w-0"></div>
+        <button id="btn-sign-out" type="button" title="Sign Out"
+          class="shrink-0 px-2 py-0.5 rounded-md border theme-border theme-surface text-[10px] font-semibold theme-text-secondary hover:border-red-400 hover:text-red-500 transition">
+          Sign Out
+        </button>
+      </div>
 
       <button id="btn-open-add-modal" type="button"
         class="w-full py-2 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm transition">
@@ -509,10 +511,13 @@
         <label class="block text-[10px] uppercase tracking-wider theme-text-muted mb-1">Set Name</label>
         <input id="checklist-set-name" type="text" class="w-full theme-input border rounded-lg px-2.5 py-1.5" />
       </div>
-      <label for="checklist-csv-file" class="block w-full text-center py-2 px-3 rounded-lg border border-blue-300 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold cursor-pointer transition">
-        Choose CSV File
+      <div>
+        <button id="btn-choose-checklist-csv" type="button"
+          class="block w-full text-center py-2 px-3 rounded-lg border border-blue-300 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold cursor-pointer transition">
+          Choose CSV File
+        </button>
         <input id="checklist-csv-file" type="file" accept=".csv,.txt,text/csv,text/plain" class="hidden" />
-      </label>
+      </div>
       <p id="checklist-upload-status" class="text-[11px] theme-text-muted">Select a CSV file to upload.</p>
       <div id="checklist-mapping-box" class="hidden theme-surface-alt border theme-border rounded-lg p-3 space-y-2">
         <div class="text-[10px] uppercase tracking-wider theme-text-muted font-semibold">Match CSV Columns to Database Fields</div>
@@ -1834,6 +1839,11 @@
     });
     document.getElementById('btn-close-checklist-modal').addEventListener('click', () => clModal.classList.add('hidden'));
     document.getElementById('btn-cancel-checklist-modal').addEventListener('click', () => clModal.classList.add('hidden'));
+    document.getElementById('btn-choose-checklist-csv').addEventListener('click', () => {
+      const input = document.getElementById('checklist-csv-file');
+      input.value = '';
+      input.click();
+    });
     document.getElementById('checklist-csv-file').addEventListener('change', async (e) => {
       const statusEl = document.getElementById('checklist-upload-status');
       const f = e.target.files?.[0];
@@ -1854,6 +1864,49 @@
       } catch (err) {
         console.error('Checklist CSV read error:', err);
         statusEl.textContent = `Could not read ${f.name}: ${err.message || err}`;
+      }
+    });
+    document.getElementById('btn-confirm-checklist-upload').addEventListener('click', () => {
+      const setName = document.getElementById('checklist-set-name').value.trim();
+      const statusEl = document.getElementById('checklist-upload-status');
+      if (!setName) { statusEl.textContent = 'Please enter a Set Name first.'; return; }
+      if (!pendingCsvRows.length) { statusEl.textContent = 'Please choose a CSV file first.'; return; }
+      if (uploadMode === 'checklist') {
+        const numCol = document.getElementById('map-card-number')?.value || '';
+        const playerCol = document.getElementById('map-player')?.value || '';
+        const teamCol = document.getElementById('map-team')?.value || '';
+        const rcCol = document.getElementById('map-rc')?.value || '';
+        checklists[setName] = pendingCsvRows.map(r => ({
+          cardNumber: numCol ? (r[numCol] || '') : '',
+          player: playerCol ? (r[playerCol] || '') : '',
+          team: teamCol ? (r[teamCol] || '') : '',
+          rc: rcCol ? /^(1|true|yes|y)$/i.test(r[rcCol] || '') : false
+        }));
+        saveJson(CHECKLIST_KEY, checklists);
+        db.saveChecklist(setName, checklists[setName]);
+      } else {
+        const nameCol = document.getElementById('map-parallel-name')?.value || '';
+        const prCol = document.getElementById('map-print-run')?.value || '';
+        parallelsBySet[setName] = pendingCsvRows.map(r => ({
+          name: nameCol ? (r[nameCol] || '') : '',
+          printRun: prCol ? (r[prCol] || '') : ''
+        })).filter(p => p.name);
+        saveJson(PARALLEL_KEY, parallelsBySet);
+        db.saveParallels(setName, parallelsBySet[setName]);
+      }
+      currentSet = setName;
+      clModal.classList.add('hidden');
+      renderSidebarControls();
+      renderTable();
+    });
+
+    // Lightbox close & Front/Back buttons
+    document.getElementById('btn-close-lightbox').addEventListener('click', () => document.getElementById('image-lightbox-modal').classList.add('hidden'));
+    document.getElementById('lightbox-btn-front').addEventListener('click', () => {
+      if (lightboxCard?.frontImage) {
+        lightboxSide = 'front';
+        document.getElementById('lightbox-img').src = lightboxCard.frontImage;
+        syncLightboxButtons();
       }
     });
     document.getElementById('lightbox-btn-back').addEventListener('click', () => {
@@ -1983,18 +2036,17 @@
 
     function syncAuthUi() {
       const authModal = document.getElementById('auth-modal');
-      const signOutBtn = document.getElementById('btn-sign-out');
+      const userRow = document.getElementById('auth-user-row');
       const emailEl = document.getElementById('auth-user-email');
       if (!sb) return;
       if (currentUser) {
         authModal.classList.add('hidden');
-        signOutBtn.classList.remove('hidden');
+        userRow?.classList.remove('hidden');
         emailEl.textContent = currentUser.email || '';
-        emailEl.classList.remove('hidden');
       } else {
         authModal.classList.remove('hidden');
-        signOutBtn.classList.add('hidden');
-        emailEl.classList.add('hidden');
+        userRow?.classList.add('hidden');
+        emailEl.textContent = '';
       }
     }
 
