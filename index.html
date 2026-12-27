@@ -1425,14 +1425,29 @@
 
           <div class="space-y-2.5 pt-3 border-t theme-border text-xs">
             <div class="flex items-center justify-between">
-              <span class="text-[10px] uppercase tracking-wider theme-text-muted font-semibold">Sale Price</span>
-              <span class="text-[11px] font-semibold ${card.sold ? 'text-emerald-600' : 'theme-text-muted'}">${card.sold ? 'Sold' : 'Unsold'}</span>
+              <span class="text-[10px] uppercase tracking-wider theme-text-muted font-semibold">Est. Current Value & History</span>
+              <span class="text-xs font-bold tabular-nums ${latestVal !== null ? 'text-blue-600' : 'theme-text-muted'}">${latestVal !== null ? formatCurrency(latestVal) : '—'}</span>
             </div>
-            <div class="flex items-center gap-1.5">
-              <input id="detail-sell-price" type="number" step="0.01" min="0" value="${card.sellPrice !== '' && card.sellPrice != null ? escapeHtml(card.sellPrice) : ''}" placeholder="Sale price ($)" class="flex-1 min-w-0 theme-input border rounded-lg px-2.5 py-1.5 text-[11px] tabular-nums" />
-              <button id="btn-save-detail-sell-price" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold shrink-0">Save</button>
+            <div class="grid grid-cols-12 gap-1.5">
+              <input id="val-hist-amount" type="number" step="0.01" min="0" placeholder="Value ($)" class="col-span-4 theme-input border rounded-lg px-2 py-1.5 text-[11px] tabular-nums" />
+              <input id="val-hist-date" type="date" value="${escapeHtml(todayIso)}" class="col-span-4 theme-input border rounded-lg px-2 py-1.5 text-[11px]" />
+              <input id="val-hist-source" type="text" placeholder="Source" class="col-span-4 theme-input border rounded-lg px-2 py-1.5 text-[11px]" />
             </div>
-            <span id="detail-sell-price-status" class="hidden text-[10px] font-semibold text-emerald-600">Sale price saved</span>
+            <button id="btn-add-value-history" type="button" class="w-full py-1.5 px-3 rounded-lg border theme-border theme-surface-alt hover:border-blue-500 text-[11px] font-semibold transition">
+              + Log Value Entry
+            </button>
+            <div class="space-y-1.5 max-h-36 overflow-y-auto">
+              ${history.length ? history.map(v => `
+                <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border theme-border theme-surface-alt text-[11px]">
+                  <div class="min-w-0">
+                    <span class="font-semibold tabular-nums">${formatCurrency(v.value)}</span>
+                    <span class="theme-text-muted ml-1.5">${escapeHtml(v.date || '')}</span>
+                    ${v.source ? `<span class="theme-text-muted">• ${escapeHtml(v.source)}</span>` : ''}
+                  </div>
+                  <button type="button" class="btn-del-val-hist text-red-500 hover:opacity-75 font-bold px-1 shrink-0" data-val-id="${escapeHtml(v.id)}" title="Delete entry">&times;</button>
+                </div>
+              `).join('') : '<div class="text-[11px] theme-text-muted text-center py-2 border border-dashed theme-border rounded-lg">No valuation history logged yet.</div>'}
+            </div>
           </div>
 
           <div class="space-y-2.5 pt-3 border-t theme-border text-xs">
