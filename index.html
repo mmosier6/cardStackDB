@@ -176,6 +176,7 @@
           <button type="button" data-filter="graded" class="filter-chip flex-1 py-1.5 px-2 rounded-lg text-[11px] font-medium border transition">Graded</button>
           <button type="button" data-filter="raw" class="filter-chip flex-1 py-1.5 px-2 rounded-lg text-[11px] font-medium border transition">Raw</button>
         </div>
+        <button type="button" data-filter="rookies" class="filter-chip w-full mt-1.5 py-1.5 px-2 rounded-lg text-[11px] font-medium border transition">Rookies</button>
         <label class="flex items-center gap-2 mt-2 cursor-pointer select-none">
           <input id="toggle-show-sold" type="checkbox" class="rounded border-slate-300 text-emerald-600" />
           <span class="text-[11px] theme-text-secondary">Show sold cards</span>
@@ -267,9 +268,12 @@
       </header>
 
       <div class="flex-1 overflow-auto">
-        <table id="cards-table" class="w-full text-left border-collapse text-xs min-w-[1260px]">
+        <table id="cards-table" class="w-full text-left border-collapse text-xs min-w-[1290px]">
           <thead>
             <tr class="text-[10px] uppercase tracking-wider font-semibold">
+              <th class="px-3 py-2.5 w-9 text-center">
+                <input id="select-all-cards" type="checkbox" title="Select all visible cards" class="rounded border-slate-300 text-blue-600 cursor-pointer" />
+              </th>
               <th class="sortable px-3 py-2.5 whitespace-nowrap" data-sort="player">Player <span class="sort-indicator ml-1 opacity-40"></span></th>
               <th class="sortable px-3 py-2.5 whitespace-nowrap" data-sort="team">Team <span class="sort-indicator ml-1 opacity-40"></span></th>
               <th class="sortable px-3 py-2.5 whitespace-nowrap" data-sort="set">Set <span class="sort-indicator ml-1 opacity-40"></span></th>
@@ -294,6 +298,35 @@
           <p class="text-sm font-semibold theme-text-secondary">No cards match your current filters.</p>
           <p class="text-xs theme-text-muted mt-1">Try clearing your search or click <strong>Add New Card</strong> to log one.</p>
         </div>
+      </div>
+
+      <!-- FLOATING BULK EDIT TOOLBAR (YNAB-STYLE) -->
+      <div id="bulk-edit-toolbar" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-40 max-w-[95vw] w-fit theme-surface border border-blue-500/40 rounded-2xl shadow-2xl px-3.5 py-2.5 flex flex-wrap items-center gap-2.5 text-xs">
+        <div class="flex items-center gap-2 pr-2 border-r theme-border">
+          <span id="bulk-selected-count" class="px-2 py-0.5 rounded-full bg-blue-600 text-white font-bold text-[11px] tabular-nums">0 selected</span>
+          <button id="btn-bulk-clear" type="button" class="text-[11px] theme-text-muted hover:text-red-500 font-medium transition">Clear</button>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <input id="bulk-set-input" type="text" list="set-datalist" placeholder="Set name..." class="w-36 theme-input border rounded-lg px-2 py-1 text-[11px]" />
+          <button id="btn-bulk-apply-set" type="button" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold transition">Set</button>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <input id="bulk-total-price-input" type="number" step="0.01" min="0" placeholder="Total Price ($)" class="w-28 theme-input border rounded-lg px-2 py-1 text-[11px] tabular-nums" />
+          <button id="btn-bulk-apply-total-price" type="button" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold transition">Apply</button>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <input id="bulk-quantity-input" type="number" step="1" min="1" placeholder="# Qty" class="w-20 theme-input border rounded-lg px-2 py-1 text-[11px] tabular-nums" />
+          <button id="btn-bulk-apply-quantity" type="button" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold transition">Apply</button>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <input id="bulk-asking-price-input" type="number" step="0.01" min="0" placeholder="Asking ($)" class="w-28 theme-input border rounded-lg px-2 py-1 text-[11px] tabular-nums" />
+          <button id="btn-bulk-apply-asking-price" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold transition">Apply</button>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <input id="bulk-est-value-input" type="number" step="0.01" min="0" placeholder="Est. Value ($)" class="w-28 theme-input border rounded-lg px-2 py-1 text-[11px] tabular-nums" />
+          <button id="btn-bulk-apply-est-value" type="button" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold transition">Apply</button>
+        </div>
+        <span id="bulk-toolbar-status" class="hidden text-[11px] font-semibold text-emerald-600"></span>
       </div>
     </main>
 
@@ -411,6 +444,12 @@
           <div>
             <label class="block text-[10px] uppercase tracking-wider theme-text-muted mb-1">Avg. Price</label>
             <div id="add-avg-readonly" class="w-full theme-surface-alt border theme-border rounded-lg px-2.5 py-1.5 tabular-nums font-medium theme-text-secondary">$0.00</div>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[10px] uppercase tracking-wider theme-text-muted mb-1">Est. Current Value ($)</label>
+            <input name="estValue" type="number" step="0.01" min="0" placeholder="Optional" class="w-full theme-input border rounded-lg px-2.5 py-1.5 tabular-nums" />
           </div>
         </div>
         <div class="grid grid-cols-3 gap-3 items-end">
@@ -659,6 +698,24 @@
     </div>
   </div>
 
+  <!-- POSSIBLE DUPLICATE MODAL -->
+  <div id="duplicate-modal" class="hidden fixed inset-0 z-[75] bg-slate-900/60 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="theme-surface border theme-border rounded-xl shadow-2xl w-full max-w-lg p-4 space-y-3 text-xs">
+      <div class="flex items-center justify-between border-b theme-border pb-2">
+        <div>
+          <h3 class="text-sm font-bold">Possible Duplicate</h3>
+          <p class="text-[11px] theme-text-muted">A matching card is already in your collection. Merge it or add it as a new entry?</p>
+        </div>
+        <button id="btn-close-duplicate-modal" type="button" class="text-lg leading-none theme-text-muted">&times;</button>
+      </div>
+      <div id="duplicate-list" class="max-h-60 overflow-y-auto space-y-2"></div>
+      <div class="flex justify-end gap-2 pt-2 border-t theme-border">
+        <button id="btn-dup-cancel" type="button" class="px-3 py-1.5 rounded-lg border theme-border">Cancel</button>
+        <button id="btn-dup-add-new" type="button" class="px-3.5 py-1.5 rounded-lg border border-blue-600 text-blue-600 hover:bg-blue-50 font-semibold">Add as New</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     // =================================================================
     // SUPABASE CONFIGURATION
@@ -798,38 +855,45 @@
           if (!cl[sn]) cl[sn] = [];
           cl[sn].push({ cardNumber: r.card_number || '', player: r.player || '', team: r.team || '', rc: Boolean(r.rc) });
         });
-        const par = {};
+        const pMap = {};
         (pRows || []).forEach(r => {
           const sn = idToName[r.set_id];
           if (!sn) return;
-          if (!par[sn]) par[sn] = [];
-          par[sn].push({ name: r.name || '', printRun: r.print_run || '' });
+          if (!pMap[sn]) pMap[sn] = [];
+          pMap[sn].push({ name: r.name || '', printRun: r.print_run || '' });
         });
-        return { checklists: cl, parallelsBySet: par };
+        return { checklists: cl, parallelsBySet: pMap };
       },
       async saveChecklist(setName, rows) {
         if (!sb || !setName) return;
         const setId = await this.ensureSetId(setName);
         if (!setId) return;
         await sb.from('checklist_cards').delete().eq('set_id', setId);
-        if (rows.length) {
-          const { error } = await sb.from('checklist_cards').insert(rows.map(r => ({
-            set_id: setId, card_number: r.cardNumber || '', player: r.player || 'Unknown', team: r.team || '', rc: Boolean(r.rc)
-          })));
-          if (error) console.error('Supabase saveChecklist error:', error);
-        }
+        if (!rows.length) return;
+        const payload = rows.map(r => ({
+          set_id: setId,
+          card_number: r.cardNumber || '',
+          player: r.player || 'Unknown',
+          team: r.team || '',
+          rc: Boolean(r.rc)
+        }));
+        const { error } = await sb.from('checklist_cards').insert(payload);
+        if (error) console.error('Supabase saveChecklist error:', error);
       },
       async saveParallels(setName, rows) {
         if (!sb || !setName) return;
         const setId = await this.ensureSetId(setName);
         if (!setId) return;
         await sb.from('set_parallels').delete().eq('set_id', setId);
-        if (rows.length) {
-          const { error } = await sb.from('set_parallels').insert(rows.map((r, i) => ({
-            set_id: setId, name: r.name, print_run: r.printRun || '', sort_order: i
-          })));
-          if (error) console.error('Supabase saveParallels error:', error);
-        }
+        if (!rows.length) return;
+        const payload = rows.map((r, idx) => ({
+          set_id: setId,
+          name: r.name || '',
+          print_run: r.printRun || '',
+          sort_order: idx
+        }));
+        const { error } = await sb.from('set_parallels').insert(payload);
+        if (error) console.error('Supabase saveParallels error:', error);
       }
     };
 
@@ -857,6 +921,7 @@
     let showSoldCards = localStorage.getItem(SHOW_SOLD_KEY) === 'true';
     let rightCollapsed = localStorage.getItem(RIGHT_COLLAPSED_KEY) === 'true';
     let selectedCardId = cards[0]?.id || null;
+    let bulkSelectedIds = new Set();
     let currentFilter = 'all';
     let currentSet = 'all';
     let currentRainbow = 'all';
@@ -875,6 +940,8 @@
     let addModalMode = 'single';
     let batchQueue = [];
     let addDraftImages = { front: '', back: '' };
+    let pendingDuplicateDraft = null;
+    let pendingDuplicateCallback = null;
     const appGrid = document.getElementById('app-grid');
     const detailContent = document.getElementById('detail-content');
     const escapeHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -999,6 +1066,7 @@
         if (!showSoldCards && c.sold) return false;
         if (currentFilter === 'graded' && !c.graded) return false;
         if (currentFilter === 'raw' && c.graded) return false;
+        if (currentFilter === 'rookies' && !c.rc) return false;
         if (currentSet !== 'all' && (c.set || '') !== currentSet) return false;
         if (currentRainbow !== 'all' && (c.rainbow || '') !== currentRainbow) return false;
         if (q && ![c.player, c.team, c.set, c.cardNumber, c.parallel, c.grade, c.certNumber, c.conditionNotes].join(' ').toLowerCase().includes(q)) return false;
@@ -1038,7 +1106,8 @@
 
       document.querySelectorAll('.filter-chip').forEach(btn => {
         const active = btn.dataset.filter === currentFilter;
-        btn.className = `filter-chip flex-1 py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition ${active ? 'border-blue-600 bg-blue-600 text-white' : 'theme-border theme-surface theme-text-secondary'}`;
+        const layout = btn.dataset.filter === 'rookies' ? 'w-full mt-1.5' : 'flex-1';
+        btn.className = `filter-chip ${layout} py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition ${active ? 'border-blue-600 bg-blue-600 text-white' : 'theme-border theme-surface theme-text-secondary'}`;
       });
 
       const sets = [...new Set([...cards.map(c => c.set), ...Object.keys(checklists), ...Object.keys(parallelsBySet)].filter(Boolean))].sort();
@@ -1097,6 +1166,9 @@
 
       const ownedHtml = filtered.map(c => `
         <tr class="card-row ${c.id === selectedCardId ? 'selected' : ''}" data-id="${escapeHtml(c.id)}">
+          <td class="px-3 py-2.5 text-center w-9">
+            <input type="checkbox" class="row-select rounded border-slate-300 text-blue-600 cursor-pointer" data-id="${escapeHtml(c.id)}" ${bulkSelectedIds.has(c.id) ? 'checked' : ''} />
+          </td>
           <td class="px-3 py-2.5 font-semibold whitespace-nowrap">
             <span class="inline-flex items-center gap-1.5">
               <span>${escapeHtml(c.player)}</span>
@@ -1130,6 +1202,7 @@
 
       const missingHtml = missingRows.map(m => `
         <tr class="missing-row text-amber-800 dark:text-amber-300">
+          <td class="px-3 py-2 text-center w-9">—</td>
           <td class="px-3 py-2 font-semibold whitespace-nowrap">${escapeHtml(m.player || 'Unknown')} <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-100 text-amber-800">MISSING</span></td>
           <td class="px-3 py-2 whitespace-nowrap">${escapeHtml(m.team || '—')}</td>
           <td class="px-3 py-2 whitespace-nowrap">${escapeHtml(currentSet)}</td>
@@ -1141,6 +1214,30 @@
       `).join('');
 
       tbody.innerHTML = ownedHtml + missingHtml;
+
+      const selectAllCb = document.getElementById('select-all-cards');
+      if (selectAllCb) {
+        const visibleIds = filtered.map(c => c.id);
+        const allChecked = visibleIds.length > 0 && visibleIds.every(id => bulkSelectedIds.has(id));
+        const someChecked = visibleIds.some(id => bulkSelectedIds.has(id));
+        selectAllCb.checked = allChecked;
+        selectAllCb.indeterminate = !allChecked && someChecked;
+      }
+      updateBulkToolbar();
+
+      tbody.querySelectorAll('.row-select').forEach(cb => cb.addEventListener('change', (e) => {
+        e.stopPropagation();
+        const id = cb.dataset.id;
+        if (cb.checked) bulkSelectedIds.add(id);
+        else bulkSelectedIds.delete(id);
+        updateBulkToolbar();
+        const allCb = document.getElementById('select-all-cards');
+        if (allCb) {
+          const visibleIds = filtered.map(c => c.id);
+          allCb.checked = visibleIds.length > 0 && visibleIds.every(vid => bulkSelectedIds.has(vid));
+          allCb.indeterminate = !allCb.checked && visibleIds.some(vid => bulkSelectedIds.has(vid));
+        }
+      }));
 
       tbody.querySelectorAll('.card-row').forEach(row => {
         row.addEventListener('click', (e) => {
@@ -1340,6 +1437,7 @@
       document.getElementById('btn-mobile-close-details')?.addEventListener('click', () => { rightCollapsed = true; applyRightPanelState(); });
       document.getElementById('btn-delete-card')?.addEventListener('click', () => {
         const delId = card.id;
+        bulkSelectedIds.delete(delId);
         cards = cards.filter(c => c.id !== delId);
         selectedCardId = cards[0]?.id || null;
         saveJson(STORAGE_KEY, cards);
@@ -1548,6 +1646,131 @@
     }
 
     // Wiring
+    function updateBulkToolbar() {
+      const bar = document.getElementById('bulk-edit-toolbar');
+      const countEl = document.getElementById('bulk-selected-count');
+      if (!bar || !countEl) return;
+      const count = bulkSelectedIds.size;
+      bar.classList.toggle('hidden', count === 0);
+      countEl.textContent = `${count} selected`;
+    }
+
+    function flashBulkStatus(msg) {
+      const st = document.getElementById('bulk-toolbar-status');
+      if (!st) return;
+      st.textContent = msg;
+      st.classList.remove('hidden');
+      setTimeout(() => st.classList.add('hidden'), 2200);
+    }
+
+    document.getElementById('select-all-cards')?.addEventListener('change', (e) => {
+      const visible = getFilteredCards();
+      if (e.target.checked) {
+        visible.forEach(c => bulkSelectedIds.add(c.id));
+      } else {
+        visible.forEach(c => bulkSelectedIds.delete(c.id));
+      }
+      renderTable();
+    });
+
+    document.getElementById('btn-bulk-clear')?.addEventListener('click', () => {
+      bulkSelectedIds.clear();
+      renderTable();
+    });
+
+    document.getElementById('btn-bulk-apply-set')?.addEventListener('click', () => {
+      const newSet = document.getElementById('bulk-set-input').value.trim();
+      if (!newSet || !bulkSelectedIds.size) return;
+      const targetCards = cards.filter(c => bulkSelectedIds.has(c.id));
+      targetCards.forEach(c => {
+        c.set = newSet;
+        db.updateCard(c);
+      });
+      saveJson(STORAGE_KEY, cards);
+      document.getElementById('bulk-set-input').value = '';
+      renderSidebarControls();
+      renderTable();
+      renderDetailPanel();
+      flashBulkStatus(`Updated set for ${targetCards.length} card${targetCards.length === 1 ? '' : 's'}`);
+    });
+
+    document.getElementById('btn-bulk-apply-est-value')?.addEventListener('click', () => {
+      const raw = document.getElementById('bulk-est-value-input').value.trim();
+      if (raw === '' || !bulkSelectedIds.size) return;
+      const num = Number(raw);
+      if (!Number.isFinite(num) || num < 0) return;
+      const today = new Date().toISOString().slice(0, 10);
+      const targetCards = cards.filter(c => bulkSelectedIds.has(c.id));
+      targetCards.forEach(c => {
+        if (!Array.isArray(c.valueHistory)) c.valueHistory = [];
+        c.valueHistory.push({
+          id: 'vh-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          value: num,
+          date: today,
+          source: 'Bulk edit',
+          createdAt: Date.now()
+        });
+        db.updateCard(c);
+      });
+      saveJson(STORAGE_KEY, cards);
+      document.getElementById('bulk-est-value-input').value = '';
+      renderTable();
+      renderDetailPanel();
+      flashBulkStatus(`Updated Est. Value for ${targetCards.length} card${targetCards.length === 1 ? '' : 's'}`);
+    });
+
+    document.getElementById('btn-bulk-apply-asking-price')?.addEventListener('click', () => {
+      const raw = document.getElementById('bulk-asking-price-input').value.trim();
+      if (raw === '' || !bulkSelectedIds.size) return;
+      const num = Number(raw);
+      if (!Number.isFinite(num) || num < 0) return;
+      const targetCards = cards.filter(c => bulkSelectedIds.has(c.id));
+      targetCards.forEach(c => {
+        c.askingPrice = num;
+        db.updateCard(c);
+      });
+      saveJson(STORAGE_KEY, cards);
+      document.getElementById('bulk-asking-price-input').value = '';
+      renderTable();
+      renderDetailPanel();
+      flashBulkStatus(`Updated Asking Price for ${targetCards.length} card${targetCards.length === 1 ? '' : 's'}`);
+    });
+
+    document.getElementById('btn-bulk-apply-total-price')?.addEventListener('click', () => {
+      const raw = document.getElementById('bulk-total-price-input').value.trim();
+      if (raw === '' || !bulkSelectedIds.size) return;
+      const num = Number(raw);
+      if (!Number.isFinite(num) || num < 0) return;
+      const targetCards = cards.filter(c => bulkSelectedIds.has(c.id));
+      targetCards.forEach(c => {
+        c.totalPrice = num;
+        db.updateCard(c);
+      });
+      saveJson(STORAGE_KEY, cards);
+      document.getElementById('bulk-total-price-input').value = '';
+      renderSidebarControls();
+      renderTable();
+      renderDetailPanel();
+      flashBulkStatus(`Updated Total Price for ${targetCards.length} card${targetCards.length === 1 ? '' : 's'}`);
+    });
+
+    document.getElementById('btn-bulk-apply-quantity')?.addEventListener('click', () => {
+      const raw = document.getElementById('bulk-quantity-input').value.trim();
+      if (raw === '' || !bulkSelectedIds.size) return;
+      const num = Math.max(1, Math.round(Number(raw)));
+      if (!Number.isFinite(num) || num < 1) return;
+      const targetCards = cards.filter(c => bulkSelectedIds.has(c.id));
+      targetCards.forEach(c => {
+        c.quantity = num;
+        db.updateCard(c);
+      });
+      saveJson(STORAGE_KEY, cards);
+      document.getElementById('bulk-quantity-input').value = '';
+      renderTable();
+      renderDetailPanel();
+      flashBulkStatus(`Updated # Qty for ${targetCards.length} card${targetCards.length === 1 ? '' : 's'}`);
+    });
+
     document.getElementById('btn-toggle-right').addEventListener('click', () => { rightCollapsed = !rightCollapsed; applyRightPanelState(); });
     document.getElementById('btn-open-sidebar').addEventListener('click', () => setSidebarOpen(true));
     document.getElementById('sidebar-backdrop').addEventListener('click', () => setSidebarOpen(false));
@@ -1616,12 +1839,13 @@
         <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border theme-border theme-surface-alt text-[11px]">
           <div class="min-w-0 truncate">
             <span class="font-semibold">${escapeHtml(item.player)}</span>
-            <span class="theme-text-muted">${escapeHtml([item.team, item.set, item.cardNumber ? '#' + item.cardNumber : '', item.parallel].filter(Boolean).join(' • '))}</span>
+            <span class="theme-text-muted">${escapeHtml([item.set, item.cardNumber ? '#' + item.cardNumber : '', item.parallel].filter(Boolean).join(' • '))}</span>
           </div>
-          <button type="button" data-idx="${idx}" class="batch-remove text-red-500 font-semibold shrink-0">&times;</button>
+          <button type="button" class="batch-remove-btn text-red-500 hover:opacity-75 font-bold px-1 shrink-0" data-idx="${idx}" title="Remove from queue">&times;</button>
         </div>
       `).join('');
-      listEl.querySelectorAll('.batch-remove').forEach(btn => {
+
+      listEl.querySelectorAll('.batch-remove-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           batchQueue.splice(Number(btn.dataset.idx), 1);
           renderBatchQueue();
@@ -1629,27 +1853,41 @@
       });
     };
 
-    const buildCardFromAddForm = () => ({
-      id: 'c-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-      player: addForm.player.value.trim(),
-      team: addForm.team.value.trim(),
-      set: addForm.set.value.trim(),
-      cardNumber: addForm.cardNumber.value.trim(),
-      parallel: addForm.parallel.value.trim(),
-      rc: addForm.rc.checked,
-      printRun: addForm.printRun.value.trim(),
-      serialNumber: addForm.serialNumber.value.trim(),
-      totalPrice: Number(addForm.totalPrice.value) || 0,
-      quantity: Math.max(1, Number(addForm.quantity.value) || 1),
-      graded: addForm.graded.checked,
-      grade: addForm.grade.value.trim(),
-      certNumber: addForm.certNumber.value.trim(),
-      rainbow: addForm.rainbow.value.trim(),
-      conditionNotes: addForm.conditionNotes.value.trim(),
-      purchaseDates: [],
-      frontImage: addDraftImages.front || document.getElementById('add-front-img-url').value.trim(),
-      backImage: addDraftImages.back || document.getElementById('add-back-img-url').value.trim()
-    });
+    const buildCardFromAddForm = () => {
+      const estRaw = addForm.estValue?.value.trim() ?? '';
+      const estNum = estRaw !== '' ? Number(estRaw) : null;
+      const valueHistory = (estNum !== null && Number.isFinite(estNum) && estNum >= 0)
+        ? [{
+            id: 'vh-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            value: estNum,
+            date: new Date().toISOString().slice(0, 10),
+            source: 'Initial estimate',
+            createdAt: Date.now()
+          }]
+        : [];
+      return {
+        id: 'c-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        player: addForm.player.value.trim(),
+        team: addForm.team.value.trim(),
+        set: addForm.set.value.trim(),
+        cardNumber: addForm.cardNumber.value.trim(),
+        parallel: addForm.parallel.value.trim(),
+        rc: addForm.rc.checked,
+        printRun: addForm.printRun.value.trim(),
+        serialNumber: addForm.serialNumber.value.trim(),
+        totalPrice: Number(addForm.totalPrice.value) || 0,
+        quantity: Math.max(1, Number(addForm.quantity.value) || 1),
+        graded: addForm.graded.checked,
+        grade: addForm.grade.value.trim(),
+        certNumber: addForm.certNumber.value.trim(),
+        rainbow: addForm.rainbow.value.trim(),
+        conditionNotes: addForm.conditionNotes.value.trim(),
+        purchaseDates: [],
+        valueHistory,
+        frontImage: addDraftImages.front || document.getElementById('add-front-img-url').value.trim(),
+        backImage: addDraftImages.back || document.getElementById('add-back-img-url').value.trim()
+      };
+    };
 
     const syncAddImageBadges = () => {
       const fUrl = (addDraftImages.front || document.getElementById('add-front-img-url').value || '').trim();
@@ -1792,10 +2030,21 @@
       if (!batchQueue.length) return;
       const savedCards = [];
       for (const draft of batchQueue) {
+        const matches = findDuplicateCards(draft);
+        if (matches.length) {
+          const choice = await promptDuplicateChoice(draft, matches);
+          if (choice === 'cancel') return;
+          if (choice && choice.action === 'merge') {
+            await mergeCardIntoExisting(choice.target, draft);
+            continue;
+          }
+        }
         const saved = await db.insertCard(draft);
         savedCards.push(saved);
       }
-      cards = [...savedCards.reverse(), ...cards];
+      if (savedCards.length) {
+        cards = [...savedCards.reverse(), ...cards];
+      }
       selectedCardId = cards[0]?.id || null;
       saveJson(STORAGE_KEY, cards);
       batchQueue = [];
@@ -1804,9 +2053,91 @@
       renderSidebarControls(); renderTable(); renderDetailPanel();
     });
 
+    function findDuplicateCards(draft) {
+      const norm = (v) => String(v || '').trim().toLowerCase();
+      return cards.filter(c =>
+        !c.sold &&
+        norm(c.player) === norm(draft.player) &&
+        norm(c.set) === norm(draft.set) &&
+        norm(c.cardNumber) === norm(draft.cardNumber) &&
+        norm(c.parallel) === norm(draft.parallel) &&
+        Boolean(c.graded) === Boolean(draft.graded) &&
+        norm(c.grade) === norm(draft.grade)
+      );
+    }
+
+    async function mergeCardIntoExisting(target, draft) {
+      target.quantity = (Number(target.quantity) || 1) + (Number(draft.quantity) || 1);
+      target.totalPrice = (Number(target.totalPrice) || 0) + (Number(draft.totalPrice) || 0);
+      if (draft.conditionNotes && !target.conditionNotes?.includes(draft.conditionNotes)) {
+        target.conditionNotes = [target.conditionNotes, draft.conditionNotes].filter(Boolean).join(' | ');
+      }
+      if (Array.isArray(draft.valueHistory) && draft.valueHistory.length) {
+        if (!Array.isArray(target.valueHistory)) target.valueHistory = [];
+        target.valueHistory.push(...draft.valueHistory);
+      }
+      saveJson(STORAGE_KEY, cards);
+      await db.updateCard(target);
+      selectedCardId = target.id;
+    }
+
+    function promptDuplicateChoice(draft, matches) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('duplicate-modal');
+        const listEl = document.getElementById('duplicate-list');
+        pendingDuplicateDraft = draft;
+        pendingDuplicateCallback = resolve;
+
+        listEl.innerHTML = matches.map(m => `
+          <div class="p-2.5 rounded-lg border theme-border theme-surface-alt flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="font-semibold truncate">${escapeHtml(m.player)} ${m.rc ? '<span class="text-[9px] px-1 py-0.5 rounded bg-blue-100 text-blue-700 font-bold">RC</span>' : ''}</div>
+              <div class="text-[11px] theme-text-muted truncate">${escapeHtml([m.set, m.cardNumber ? '#' + m.cardNumber : '', m.parallel, m.graded ? m.grade : 'Raw'].filter(Boolean).join(' • '))}</div>
+              <div class="text-[10px] theme-text-secondary mt-0.5 tabular-nums">Qty: <strong>${Number(m.quantity) || 1}</strong> • Total: <strong>${formatCurrency(m.totalPrice)}</strong></div>
+            </div>
+            <button type="button" class="btn-dup-merge shrink-0 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold" data-id="${escapeHtml(m.id)}">Merge</button>
+          </div>
+        `).join('');
+
+        listEl.querySelectorAll('.btn-dup-merge').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const target = matches.find(x => x.id === btn.dataset.id);
+            modal.classList.add('hidden');
+            pendingDuplicateCallback = null;
+            resolve({ action: 'merge', target });
+          });
+        });
+
+        modal.classList.remove('hidden');
+      });
+    }
+
+    const closeDuplicateModal = (result) => {
+      document.getElementById('duplicate-modal').classList.add('hidden');
+      if (pendingDuplicateCallback) {
+        const cb = pendingDuplicateCallback;
+        pendingDuplicateCallback = null;
+        cb(result);
+      }
+    };
+    document.getElementById('btn-close-duplicate-modal')?.addEventListener('click', () => closeDuplicateModal('cancel'));
+    document.getElementById('btn-dup-cancel')?.addEventListener('click', () => closeDuplicateModal('cancel'));
+    document.getElementById('btn-dup-add-new')?.addEventListener('click', () => closeDuplicateModal('add_new'));
+
     addForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const draft = buildCardFromAddForm();
+      const matches = findDuplicateCards(draft);
+      if (matches.length) {
+        const choice = await promptDuplicateChoice(draft, matches);
+        if (choice === 'cancel') return;
+        if (choice && choice.action === 'merge') {
+          await mergeCardIntoExisting(choice.target, draft);
+          addDraftImages = { front: '', back: '' };
+          addModal.classList.add('hidden'); renderSidebarControls(); renderTable(); renderDetailPanel();
+          return;
+        }
+      }
       const saved = await db.insertCard(draft);
       cards.unshift(saved); selectedCardId = saved.id; saveJson(STORAGE_KEY, cards);
       addDraftImages = { front: '', back: '' };
