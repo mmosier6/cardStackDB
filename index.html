@@ -1739,6 +1739,33 @@
     document.getElementById('add-front-img-url').addEventListener('change', () => resolveAddImageUrl('front'));
     document.getElementById('add-back-img-url').addEventListener('change', () => resolveAddImageUrl('back'));
     addForm.set.addEventListener('input', () => refreshAutocompleteLists(addForm.set.value.trim()));
+    const autofillTeamFromPlayerAndSet = () => {
+      const playerVal = addForm.player.value.trim().toLowerCase();
+      const setVal = addForm.set.value.trim().toLowerCase();
+      if (!playerVal || !setVal) return;
+
+      const checklistEntries = checklists[addForm.set.value.trim()]
+        || Object.entries(checklists).find(([k]) => k.toLowerCase() === setVal)?.[1]
+        || [];
+      const clMatch = checklistEntries.find(r => (r.player || '').trim().toLowerCase() === playerVal && (r.team || '').trim());
+      if (clMatch) {
+        addForm.team.value = clMatch.team.trim();
+        return;
+      }
+
+      const cardMatch = [...batchQueue, ...cards].find(c =>
+        (c.player || '').trim().toLowerCase() === playerVal &&
+        (c.set || '').trim().toLowerCase() === setVal &&
+        (c.team || '').trim()
+      );
+      if (cardMatch) {
+        addForm.team.value = cardMatch.team.trim();
+      }
+    };
+    addForm.player.addEventListener('input', autofillTeamFromPlayerAndSet);
+    addForm.player.addEventListener('change', autofillTeamFromPlayerAndSet);
+    addForm.set.addEventListener('input', autofillTeamFromPlayerAndSet);
+    addForm.set.addEventListener('change', autofillTeamFromPlayerAndSet);
     addForm.parallel.addEventListener('input', () => {
       const pList = parallelsBySet[addForm.set.value.trim()] || [];
       const match = pList.find(p => p.name.toLowerCase() === addForm.parallel.value.trim().toLowerCase());
@@ -1753,15 +1780,6 @@
       batchQueue.push(draft);
       refreshAutocompleteLists(draft.set);
       renderBatchQueue();
-      const keepSet = addForm.set.value;
-      const keepTeam = addForm.team.value;
-      const keepRainbow = addForm.rainbow.value;
-      addForm.reset();
-      addDraftImages = { front: '', back: '' };
-      syncAddImageBadges();
-      addForm.set.value = keepSet;
-      addForm.team.value = keepTeam;
-      addForm.rainbow.value = keepRainbow;
       addForm.player.focus();
     });
 
