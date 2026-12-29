@@ -2485,11 +2485,12 @@
         const playerCol = document.getElementById('map-player')?.value || '';
         const teamCol = document.getElementById('map-team')?.value || '';
         const rcCol = document.getElementById('map-rc')?.value || '';
+        const isRookieValue = (val) => /^(1|true|yes|y|rc)$/i.test(String(val || '').trim());
         checklists[setName] = pendingCsvRows.map(r => ({
           cardNumber: numCol ? (r[numCol] || '') : '',
           player: playerCol ? (r[playerCol] || '') : '',
           team: teamCol ? (r[teamCol] || '') : '',
-          rc: rcCol ? /^(1|true|yes|y)$/i.test(r[rcCol] || '') : false
+          rc: rcCol ? isRookieValue(r[rcCol]) : false
         }));
         saveJson(CHECKLIST_KEY, checklists);
         db.saveChecklist(setName, checklists[setName]);
