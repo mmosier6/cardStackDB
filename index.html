@@ -337,6 +337,9 @@
           <input id="bulk-est-value-input" type="number" step="0.01" min="0" placeholder="Est. Value ($)" class="w-28 theme-input border rounded-lg px-2 py-1 text-[11px] tabular-nums" />
           <button id="btn-bulk-apply-est-value" type="button" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold transition">Apply</button>
         </div>
+        <button id="btn-bulk-merge" type="button" class="hidden px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-semibold transition">
+          Merge
+        </button>
         <span id="bulk-toolbar-status" class="hidden text-[11px] font-semibold text-emerald-600"></span>
       </div>
     </main>
@@ -724,6 +727,50 @@
         <button id="btn-dup-cancel" type="button" class="px-3 py-1.5 rounded-lg border theme-border">Cancel</button>
         <button id="btn-dup-add-new" type="button" class="px-3.5 py-1.5 rounded-lg border border-blue-600 text-blue-600 hover:bg-blue-50 font-semibold">Add as New</button>
       </div>
+    </div>
+  </div>
+
+  <!-- BULK MERGE MODAL -->
+  <div id="merge-modal" class="hidden fixed inset-0 z-[75] bg-slate-900/60 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="theme-surface border theme-border rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden text-xs">
+      <div class="px-4 py-3 border-b theme-border flex items-center justify-between shrink-0">
+        <div>
+          <h3 class="text-sm font-bold">Merge Selected Cards</h3>
+          <p class="text-[11px] theme-text-muted">Choose which card to keep as the base and select values for the merged card. Other selected cards will be removed.</p>
+        </div>
+        <button id="btn-close-merge-modal" type="button" class="text-lg leading-none theme-text-muted">&times;</button>
+      </div>
+      <form id="merge-form" class="p-4 space-y-3 overflow-y-auto flex-1">
+        <div>
+          <label class="block text-[10px] uppercase tracking-wider theme-text-muted font-semibold mb-1.5">Primary Card (keeps ID, images &amp; QR link by default)</label>
+          <div id="merge-primary-list" class="space-y-1.5"></div>
+        </div>
+        <div id="merge-fields-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t theme-border"></div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t theme-border">
+          <div>
+            <label class="block text-[10px] uppercase tracking-wider theme-text-muted mb-1">Combined Total Price ($)</label>
+            <input id="merge-total-price" type="number" step="0.01" min="0" class="w-full theme-input border rounded-lg px-2.5 py-1.5 tabular-nums font-semibold" />
+          </div>
+          <div>
+            <label class="block text-[10px] uppercase tracking-wider theme-text-muted mb-1">Combined # Qty</label>
+            <input id="merge-quantity" type="number" step="1" min="1" class="w-full theme-input border rounded-lg px-2.5 py-1.5 tabular-nums font-semibold" />
+          </div>
+        </div>
+        <div class="space-y-1.5 pt-2 border-t theme-border">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="merge-combine-notes" type="checkbox" checked class="rounded border-slate-300 text-violet-600" />
+            <span class="theme-text-secondary">Combine condition notes from all selected cards</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="merge-combine-history" type="checkbox" checked class="rounded border-slate-300 text-violet-600" />
+            <span class="theme-text-secondary">Combine Est. Current Value history entries</span>
+          </label>
+        </div>
+        <div class="flex justify-end gap-2 pt-3 border-t theme-border">
+          <button id="btn-cancel-merge-modal" type="button" class="px-3.5 py-1.5 rounded-lg border theme-border font-medium theme-text-secondary">Cancel</button>
+          <button type="submit" class="px-4 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-semibold shadow-sm">Merge Cards</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -1686,28 +1733,136 @@
     function updateBulkToolbar() {
       const bar = document.getElementById('bulk-edit-toolbar');
       const countEl = document.getElementById('bulk-selected-count');
+      const mergeBtn = document.getElementById('btn-bulk-merge');
       if (!bar || !countEl) return;
       const count = bulkSelectedIds.size;
       bar.classList.toggle('hidden', count === 0);
       countEl.textContent = `${count} selected`;
+      if (mergeBtn) mergeBtn.classList.toggle('hidden', count < 2);
     }
 
-    function flashBulkStatus(msg) {
-      const st = document.getElementById('bulk-toolbar-status');
-      if (!st) return;
-      st.textContent = msg;
-      st.classList.remove('hidden');
-      setTimeout(() => st.classList.add('hidden'), 2200);
+    // Bulk Merge Modal wiring
+    const mergeModal = document.getElementById('merge-modal');
+    const mergeForm = document.getElementById('merge-form');
+    let mergeSelectedCards = [];
+
+    const MERGE_FIELD_DEFS = [
+      { key: 'player', label: 'Player', type: 'text' },
+      { key: 'team', label: 'Team', type: 'text' },
+      { key: 'set', label: 'Set', type: 'text' },
+      { key: 'cardNumber', label: 'Card #', type: 'text' },
+      { key: 'parallel', label: 'Parallel', type: 'text' },
+      { key: 'printRun', label: 'Print Run', type: 'text' },
+      { key: 'grade', label: 'Grade', type: 'text' },
+      { key: 'certNumber', label: 'Cert #', type: 'text' },
+      { key: 'askingPrice', label: 'Asking Price ($)', type: 'number' },
+      { key: 'rainbow', label: 'Rainbow Collection', type: 'text' }
+    ];
+
+    function openMergeModal() {
+      mergeSelectedCards = cards.filter(c => bulkSelectedIds.has(c.id));
+      if (mergeSelectedCards.length < 2) return;
+
+      const primaryList = document.getElementById('merge-primary-list');
+      primaryList.innerHTML = mergeSelectedCards.map((c, idx) => `
+        <label class="flex items-center gap-2.5 p-2 rounded-lg border theme-border theme-surface-alt cursor-pointer hover:border-violet-400 transition">
+          <input type="radio" name="mergePrimaryId" value="${escapeHtml(c.id)}" ${idx === 0 ? 'checked' : ''} class="text-violet-600" />
+          <div class="min-w-0 flex-1">
+            <div class="font-semibold truncate">${escapeHtml(c.player)} ${c.rc ? '<span class="text-[9px] px-1 py-0.5 rounded bg-blue-100 text-blue-700 font-bold">RC</span>' : ''}</div>
+            <div class="text-[10px] theme-text-muted truncate">${escapeHtml([c.set, c.cardNumber ? '#' + c.cardNumber : '', c.parallel, c.graded ? (c.grade || 'Graded') : 'Raw'].filter(Boolean).join(' • '))}</div>
+          </div>
+          <div class="text-[10px] theme-text-secondary tabular-nums shrink-0">Qty: <strong>${Number(c.quantity) || 1}</strong> • ${formatCurrency(c.totalPrice)}</div>
+        </label>
+      `).join('');
+
+      const fieldsGrid = document.getElementById('merge-fields-grid');
+      fieldsGrid.innerHTML = MERGE_FIELD_DEFS.map(def => {
+        const uniqueVals = [...new Set(mergeSelectedCards.map(c => String(c[def.key] ?? '').trim()).filter(v => v !== ''))];
+        const defaultVal = uniqueVals[0] ?? '';
+        const optionsHtml = uniqueVals.length > 1
+          ? `<div class="flex flex-wrap gap-1 mt-1">${uniqueVals.map(v => `<button type="button" class="merge-pick-btn px-1.5 py-0.5 rounded border theme-border theme-surface-alt hover:border-violet-500 text-[10px]" data-field="${def.key}" data-val="${escapeHtml(v)}">${escapeHtml(v)}</button>`).join('')}</div>`
+          : '';
+        return `
+          <div>
+            <label class="block text-[10px] uppercase tracking-wider theme-text-muted mb-1">${def.label}</label>
+            <input name="merge_${def.key}" type="${def.type}" ${def.type === 'number' ? 'step="0.01" min="0"' : ''} value="${escapeHtml(defaultVal)}" class="w-full theme-input border rounded-lg px-2.5 py-1.5 text-[11px]" />
+            ${optionsHtml}
+          </div>
+        `;
+      }).join('');
+
+      fieldsGrid.querySelectorAll('.merge-pick-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const input = mergeForm.querySelector(`[name="merge_${btn.dataset.field}"]`);
+          if (input) input.value = btn.dataset.val;
+        });
+      });
+
+      const sumPrice = mergeSelectedCards.reduce((s, c) => s + (Number(c.totalPrice) || 0), 0);
+      const sumQty = mergeSelectedCards.reduce((s, c) => s + (Number(c.quantity) || 1), 0);
+      document.getElementById('merge-total-price').value = sumPrice.toFixed(2);
+      document.getElementById('merge-quantity').value = sumQty;
+      document.getElementById('merge-combine-notes').checked = true;
+      document.getElementById('merge-combine-history').checked = true;
+
+      mergeModal.classList.remove('hidden');
     }
 
-    document.getElementById('select-all-cards')?.addEventListener('change', (e) => {
-      const visible = getFilteredCards();
-      if (e.target.checked) {
-        visible.forEach(c => bulkSelectedIds.add(c.id));
-      } else {
-        visible.forEach(c => bulkSelectedIds.delete(c.id));
+    document.getElementById('btn-bulk-merge')?.addEventListener('click', openMergeModal);
+    document.getElementById('btn-close-merge-modal')?.addEventListener('click', () => mergeModal.classList.add('hidden'));
+    document.getElementById('btn-cancel-merge-modal')?.addEventListener('click', () => mergeModal.classList.add('hidden'));
+
+    mergeForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (mergeSelectedCards.length < 2) return;
+      const primaryId = mergeForm.querySelector('input[name="mergePrimaryId"]:checked')?.value || mergeSelectedCards[0].id;
+      const primary = mergeSelectedCards.find(c => c.id === primaryId) || mergeSelectedCards[0];
+      const others = mergeSelectedCards.filter(c => c.id !== primary.id);
+
+      MERGE_FIELD_DEFS.forEach(def => {
+        const raw = mergeForm.querySelector(`[name="merge_${def.key}"]`)?.value.trim() ?? '';
+        primary[def.key] = def.type === 'number' ? (raw === '' ? '' : Number(raw)) : raw;
+      });
+      primary.totalPrice = Number(document.getElementById('merge-total-price').value) || 0;
+      primary.quantity = Math.max(1, Math.round(Number(document.getElementById('merge-quantity').value) || 1));
+      primary.rc = mergeSelectedCards.some(c => Boolean(c.rc));
+      primary.graded = mergeSelectedCards.some(c => Boolean(c.graded)) || Boolean(primary.grade);
+
+      // Keep primary images if present, otherwise pull first available from merged cards
+      if (!primary.frontImage) primary.frontImage = others.find(c => c.frontImage)?.frontImage || '';
+      if (!primary.backImage) primary.backImage = others.find(c => c.backImage)?.backImage || '';
+
+      if (document.getElementById('merge-combine-notes').checked) {
+        const uniqueNotes = [...new Set(mergeSelectedCards.map(c => String(c.conditionNotes || '').trim()).filter(Boolean))];
+        primary.conditionNotes = uniqueNotes.join(' | ');
       }
+      if (document.getElementById('merge-combine-history').checked) {
+        const combined = mergeSelectedCards.flatMap(c => Array.isArray(c.valueHistory) ? c.valueHistory : []);
+        const seen = new Set();
+        primary.valueHistory = combined.filter(v => {
+          const key = v.id || `${v.date}-${v.value}-${v.source}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+      }
+
+      const removeIds = new Set(others.map(c => c.id));
+      cards = cards.filter(c => !removeIds.has(c.id));
+      bulkSelectedIds.clear();
+      selectedCardId = primary.id;
+      saveJson(STORAGE_KEY, cards);
+
+      await db.updateCard(primary);
+      for (const other of others) {
+        await db.deleteCard(other.id);
+      }
+
+      mergeModal.classList.add('hidden');
+      renderSidebarControls();
       renderTable();
+      renderDetailPanel();
+      flashBulkStatus(`Merged ${mergeSelectedCards.length} cards`);
     });
 
     document.getElementById('btn-bulk-clear')?.addEventListener('click', () => {
