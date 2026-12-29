@@ -291,8 +291,8 @@
               <th class="sortable px-3 py-2.5 whitespace-nowrap" data-sort="cardNumber">Card # <span class="sort-indicator ml-1 opacity-40"></span></th>
               <th class="sortable px-3 py-2.5 whitespace-nowrap" data-sort="cardType">Type <span class="sort-indicator ml-1 opacity-40"></span></th>
               <th class="sortable px-3 py-2.5 whitespace-nowrap" data-sort="parallel">Parallel <span class="sort-indicator ml-1 opacity-40"></span></th>
-              <th class="sortable px-3 py-2.5 whitespace-nowrap text-center" data-sort="rc">RC <span class="sort-indicator ml-1 opacity-40"></span></th>
               <th class="sortable px-3 py-2.5 whitespace-nowrap" data-sort="printRun">Print Run <span class="sort-indicator ml-1 opacity-40"></span></th>
+              <th class="sortable px-3 py-2.5 whitespace-nowrap text-center" data-sort="rc">RC <span class="sort-indicator ml-1 opacity-40"></span></th>
               <th class="sortable px-3 py-2.5 whitespace-nowrap text-right" data-sort="totalPrice">Total Price <span class="sort-indicator ml-1 opacity-40"></span></th>
               <th class="sortable px-3 py-2.5 whitespace-nowrap text-center" data-sort="quantity"># Qty <span class="sort-indicator ml-1 opacity-40"></span></th>
               <th class="sortable px-3 py-2.5 whitespace-nowrap text-right" data-sort="avgPrice">Avg. Price <span class="sort-indicator ml-1 opacity-40"></span></th>
@@ -321,6 +321,14 @@
         <div class="flex items-center gap-1.5">
           <input id="bulk-set-input" type="text" list="set-datalist" placeholder="Set name..." class="w-36 theme-input border rounded-lg px-2 py-1 text-[11px]" />
           <button id="btn-bulk-apply-set" type="button" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold transition">Set</button>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <select id="bulk-card-type-input" class="theme-input border rounded-lg px-2 py-1 text-[11px]">
+            <option value="Base">Base</option>
+            <option value="Insert">Insert</option>
+            <option value="Autograph">Autograph</option>
+          </select>
+          <button id="btn-bulk-apply-card-type" type="button" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold transition">Apply</button>
         </div>
         <div class="flex items-center gap-1.5">
           <input id="bulk-total-price-input" type="number" step="0.01" min="0" placeholder="Total Price ($)" class="w-28 theme-input border rounded-lg px-2 py-1 text-[11px] tabular-nums" />
@@ -1271,8 +1279,8 @@
             </select>
           </td>
           <td class="px-3 py-2.5 whitespace-nowrap">${escapeHtml(c.parallel || '—')}</td>
-          <td class="px-3 py-2.5 text-center"><input type="checkbox" class="row-rc rounded border-slate-300 text-blue-600" data-id="${escapeHtml(c.id)}" ${c.rc ? 'checked' : ''} /></td>
           <td class="px-3 py-2.5 font-mono tabular-nums whitespace-nowrap">${escapeHtml(c.printRun || '—')}</td>
+          <td class="px-3 py-2.5 text-center"><input type="checkbox" class="row-rc rounded border-slate-300 text-blue-600" data-id="${escapeHtml(c.id)}" ${c.rc ? 'checked' : ''} /></td>
           <td class="px-3 py-2.5 text-right tabular-nums font-medium whitespace-nowrap">${formatCurrency(c.totalPrice)}</td>
           <td class="px-3 py-2.5 text-center tabular-nums whitespace-nowrap">${Number(c.quantity) || 1}</td>
           <td class="px-3 py-2.5 text-right tabular-nums theme-text-secondary whitespace-nowrap">${formatCurrency(calcAvg(c.totalPrice, c.quantity))}</td>
@@ -1296,8 +1304,9 @@
           <td class="px-3 py-2 font-mono whitespace-nowrap">${escapeHtml(m.cardNumber || '—')}</td>
           <td class="px-3 py-2 whitespace-nowrap">Base</td>
           <td class="px-3 py-2 whitespace-nowrap">Base Checklist</td>
+          <td class="px-3 py-2 font-mono whitespace-nowrap">—</td>
           <td class="px-3 py-2 text-center">${m.rc ? '✓' : '—'}</td>
-          <td class="px-3 py-2" colspan="10">Not in collection</td>
+          <td class="px-3 py-2" colspan="9">Not in collection</td>
         </tr>
       `).join('');
 
@@ -1917,6 +1926,20 @@
       renderTable();
       renderDetailPanel();
       flashBulkStatus(`Updated set for ${targetCards.length} card${targetCards.length === 1 ? '' : 's'}`);
+    });
+
+    document.getElementById('btn-bulk-apply-card-type')?.addEventListener('click', () => {
+      const newType = document.getElementById('bulk-card-type-input').value;
+      if (!newType || !bulkSelectedIds.size) return;
+      const targetCards = cards.filter(c => bulkSelectedIds.has(c.id));
+      targetCards.forEach(c => {
+        c.cardType = newType;
+        db.updateCard(c);
+      });
+      saveJson(STORAGE_KEY, cards);
+      renderTable();
+      renderDetailPanel();
+      flashBulkStatus(`Updated Type for ${targetCards.length} card${targetCards.length === 1 ? '' : 's'}`);
     });
 
     document.getElementById('btn-bulk-apply-est-value')?.addEventListener('click', () => {
