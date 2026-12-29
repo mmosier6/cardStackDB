@@ -289,6 +289,7 @@
               <th class="sortable px-3 py-2.5 whitespace-nowrap" data-sort="team">Team <span class="sort-indicator ml-1 opacity-40"></span></th>
               <th class="sortable px-3 py-2.5 whitespace-nowrap" data-sort="set">Set <span class="sort-indicator ml-1 opacity-40"></span></th>
               <th class="sortable px-3 py-2.5 whitespace-nowrap" data-sort="cardNumber">Card # <span class="sort-indicator ml-1 opacity-40"></span></th>
+              <th class="sortable px-3 py-2.5 whitespace-nowrap" data-sort="cardType">Type <span class="sort-indicator ml-1 opacity-40"></span></th>
               <th class="sortable px-3 py-2.5 whitespace-nowrap" data-sort="parallel">Parallel <span class="sort-indicator ml-1 opacity-40"></span></th>
               <th class="sortable px-3 py-2.5 whitespace-nowrap text-center" data-sort="rc">RC <span class="sort-indicator ml-1 opacity-40"></span></th>
               <th class="sortable px-3 py-2.5 whitespace-nowrap" data-sort="printRun">Print Run <span class="sort-indicator ml-1 opacity-40"></span></th>
@@ -416,7 +417,7 @@
             <datalist id="team-datalist"></datalist>
           </div>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
           <div>
             <label class="block text-[10px] uppercase tracking-wider theme-text-muted mb-1">Set</label>
             <input name="set" type="text" list="set-datalist" class="w-full theme-input border rounded-lg px-2.5 py-1.5" />
@@ -425,6 +426,14 @@
           <div>
             <label class="block text-[10px] uppercase tracking-wider theme-text-muted mb-1">Card #</label>
             <input name="cardNumber" type="text" placeholder="e.g. 136" class="w-full theme-input border rounded-lg px-2.5 py-1.5 font-mono" />
+          </div>
+          <div>
+            <label class="block text-[10px] uppercase tracking-wider theme-text-muted mb-1">Type</label>
+            <select name="cardType" class="w-full theme-input border rounded-lg px-2.5 py-1.5">
+              <option value="Base">Base</option>
+              <option value="Insert">Insert</option>
+              <option value="Autograph">Autograph</option>
+            </select>
           </div>
           <div>
             <label class="block text-[10px] uppercase tracking-wider theme-text-muted mb-1">Parallel</label>
@@ -789,6 +798,7 @@
       team: c.team || '',
       set_name: c.set || '',
       card_number: c.cardNumber || '',
+      card_type: c.cardType || 'Base',
       parallel: c.parallel || '',
       rc: Boolean(c.rc),
       print_run: c.printRun || '',
@@ -820,6 +830,7 @@
       team: row.team || '',
       set: row.set_name || '',
       cardNumber: row.card_number || '',
+      cardType: row.card_type || 'Base',
       parallel: row.parallel || '',
       rc: Boolean(row.rc),
       printRun: row.print_run || '',
@@ -1127,7 +1138,7 @@
         if (currentFilter === 'rookies' && !c.rc) return false;
         if (currentSet !== 'all' && (c.set || '') !== currentSet) return false;
         if (currentRainbow !== 'all' && (c.rainbow || '') !== currentRainbow) return false;
-        if (q && ![c.player, c.team, c.set, c.cardNumber, c.parallel, c.grade, c.certNumber, c.conditionNotes].join(' ').toLowerCase().includes(q)) return false;
+        if (q && ![c.player, c.team, c.set, c.cardNumber, c.cardType, c.parallel, c.grade, c.certNumber, c.conditionNotes].join(' ').toLowerCase().includes(q)) return false;
         return true;
       });
       if (sortKey) {
@@ -1252,6 +1263,13 @@
           <td class="px-3 py-2.5 theme-text-secondary whitespace-nowrap">${escapeHtml(c.team || '—')}</td>
           <td class="px-3 py-2.5 theme-text-secondary whitespace-nowrap">${escapeHtml(c.set || '—')}</td>
           <td class="px-3 py-2.5 font-mono whitespace-nowrap">${escapeHtml(c.cardNumber || '—')}</td>
+          <td class="px-2 py-2 whitespace-nowrap">
+            <select class="row-card-type theme-input border rounded-md px-1.5 py-0.5 text-[11px] cursor-pointer" data-id="${escapeHtml(c.id)}">
+              <option value="Base" ${(c.cardType || 'Base') === 'Base' ? 'selected' : ''}>Base</option>
+              <option value="Insert" ${c.cardType === 'Insert' ? 'selected' : ''}>Insert</option>
+              <option value="Autograph" ${c.cardType === 'Autograph' ? 'selected' : ''}>Autograph</option>
+            </select>
+          </td>
           <td class="px-3 py-2.5 whitespace-nowrap">${escapeHtml(c.parallel || '—')}</td>
           <td class="px-3 py-2.5 text-center"><input type="checkbox" class="row-rc rounded border-slate-300 text-blue-600" data-id="${escapeHtml(c.id)}" ${c.rc ? 'checked' : ''} /></td>
           <td class="px-3 py-2.5 font-mono tabular-nums whitespace-nowrap">${escapeHtml(c.printRun || '—')}</td>
@@ -1276,6 +1294,7 @@
           <td class="px-3 py-2 whitespace-nowrap">${escapeHtml(m.team || '—')}</td>
           <td class="px-3 py-2 whitespace-nowrap">${escapeHtml(currentSet)}</td>
           <td class="px-3 py-2 font-mono whitespace-nowrap">${escapeHtml(m.cardNumber || '—')}</td>
+          <td class="px-3 py-2 whitespace-nowrap">Base</td>
           <td class="px-3 py-2 whitespace-nowrap">Base Checklist</td>
           <td class="px-3 py-2 text-center">${m.rc ? '✓' : '—'}</td>
           <td class="px-3 py-2" colspan="10">Not in collection</td>
@@ -1310,7 +1329,7 @@
 
       tbody.querySelectorAll('.card-row').forEach(row => {
         row.addEventListener('click', (e) => {
-          if (e.target.matches('input[type="checkbox"]') || e.target.closest('.row-cam-btn') || e.target.closest('.row-qr-link')) return;
+          if (e.target.matches('input[type="checkbox"]') || e.target.matches('select') || e.target.closest('.row-cam-btn') || e.target.closest('.row-qr-link')) return;
           selectedCardId = row.dataset.id;
           activeImageSide = 'front';
           if (rightCollapsed) { rightCollapsed = false; applyRightPanelState(); }
@@ -1318,6 +1337,11 @@
           renderDetailPanel();
         });
       });
+      tbody.querySelectorAll('.row-card-type').forEach(sel => sel.addEventListener('change', (e) => {
+        e.stopPropagation();
+        const c = cards.find(x => x.id === sel.dataset.id);
+        if (c) { c.cardType = sel.value; saveJson(STORAGE_KEY, cards); db.updateCard(c); renderDetailPanel(); }
+      }));
       tbody.querySelectorAll('.row-cam-btn').forEach(btn => {
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -1426,9 +1450,16 @@
               <div><label class="block text-[10px] uppercase theme-text-muted mb-1">Serial #</label><input name="serialNumber" type="text" value="${escapeHtml(card.serialNumber || '')}" class="w-full theme-input border rounded-lg px-2 py-1.5 font-mono" /></div>
             </div>
             <div class="grid grid-cols-3 gap-2">
-              <div><label class="block text-[10px] uppercase theme-text-muted mb-1">Total ($)</label><input name="totalPrice" type="number" step="0.01" min="0" value="${Number(card.totalPrice) || 0}" class="w-full theme-input border rounded-lg px-2 py-1.5 tabular-nums" /></div>
-              <div><label class="block text-[10px] uppercase theme-text-muted mb-1"># Qty</label><input name="quantity" type="number" step="1" min="1" value="${Number(card.quantity) || 1}" class="w-full theme-input border rounded-lg px-2 py-1.5 tabular-nums" /></div>
-              <div><label class="block text-[10px] uppercase theme-text-muted mb-1">Avg.</label><div id="detail-avg-readonly" class="theme-surface-alt border theme-border rounded-lg px-2 py-1.5 tabular-nums">${formatCurrency(calcAvg(card.totalPrice, card.quantity))}</div></div>
+              <div><label class="block text-[10px] uppercase theme-text-muted mb-1">Card #</label><input name="cardNumber" type="text" value="${escapeHtml(card.cardNumber || '')}" class="w-full theme-input border rounded-lg px-2 py-1.5 font-mono" /></div>
+              <div>
+                <label class="block text-[10px] uppercase theme-text-muted mb-1">Type</label>
+                <select name="cardType" class="w-full theme-input border rounded-lg px-2 py-1.5">
+                  <option value="Base" ${(card.cardType || 'Base') === 'Base' ? 'selected' : ''}>Base</option>
+                  <option value="Insert" ${card.cardType === 'Insert' ? 'selected' : ''}>Insert</option>
+                  <option value="Autograph" ${card.cardType === 'Autograph' ? 'selected' : ''}>Autograph</option>
+                </select>
+              </div>
+              <div><label class="block text-[10px] uppercase theme-text-muted mb-1">Parallel</label><input name="parallel" type="text" value="${escapeHtml(card.parallel || '')}" class="w-full theme-input border rounded-lg px-2 py-1.5" /></div>
             </div>
             <div class="grid grid-cols-3 gap-2 items-end">
               <label class="flex items-center gap-1.5 py-1.5 cursor-pointer"><input name="graded" type="checkbox" ${card.graded ? 'checked' : ''} class="rounded border-slate-300 text-blue-600" /><span>Graded</span></label>
@@ -1627,6 +1658,7 @@
           team: form.team.value.trim(),
           set: form.set.value.trim(),
           cardNumber: form.cardNumber.value.trim(),
+          cardType: form.cardType.value || 'Base',
           parallel: form.parallel.value.trim(),
           rc: form.rc.checked,
           printRun: form.printRun.value.trim(),
@@ -1751,6 +1783,7 @@
       { key: 'team', label: 'Team', type: 'text' },
       { key: 'set', label: 'Set', type: 'text' },
       { key: 'cardNumber', label: 'Card #', type: 'text' },
+      { key: 'cardType', label: 'Type', type: 'text' },
       { key: 'parallel', label: 'Parallel', type: 'text' },
       { key: 'printRun', label: 'Print Run', type: 'text' },
       { key: 'grade', label: 'Grade', type: 'text' },
@@ -2063,6 +2096,7 @@
         team: addForm.team.value.trim(),
         set: addForm.set.value.trim(),
         cardNumber: addForm.cardNumber.value.trim(),
+        cardType: addForm.cardType?.value || 'Base',
         parallel: addForm.parallel.value.trim(),
         rc: addForm.rc.checked,
         printRun: addForm.printRun.value.trim(),
@@ -2259,6 +2293,7 @@
         norm(c.player) === norm(draft.player) &&
         norm(c.set) === norm(draft.set) &&
         normNum(c.cardNumber) === normNum(draft.cardNumber) &&
+        norm(c.cardType || 'Base') === norm(draft.cardType || 'Base') &&
         normParallel(c.parallel) === normParallel(draft.parallel) &&
         Boolean(c.graded) === Boolean(draft.graded) &&
         normGrade(c.grade) === normGrade(draft.grade)
