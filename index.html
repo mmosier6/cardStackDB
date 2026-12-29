@@ -2067,7 +2067,7 @@
       if (!batchQueue.length) return;
       const savedCards = [];
       for (const draft of batchQueue) {
-        const matches = findDuplicateCards(draft);
+        const matches = findDuplicateCards(draft, savedCards);
         if (matches.length) {
           const choice = await promptDuplicateChoice(draft, matches);
           if (choice === 'cancel') return;
@@ -2090,16 +2090,23 @@
       renderSidebarControls(); renderTable(); renderDetailPanel();
     });
 
-    function findDuplicateCards(draft) {
-      const norm = (v) => String(v || '').trim().toLowerCase();
-      return cards.filter(c =>
+    function findDuplicateCards(draft, extraPool = []) {
+      const norm = (v) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      const normNum = (v) => norm(v).replace(/^#/, '');
+      const normParallel = (v) => {
+        const p = norm(v);
+        return (!p || p === 'base') ? '' : p;
+      };
+      const normGrade = (v) => norm(v).replace(/\s+/g, '');
+      const pool = [...extraPool, ...cards];
+      return pool.filter(c =>
         !c.sold &&
         norm(c.player) === norm(draft.player) &&
         norm(c.set) === norm(draft.set) &&
-        norm(c.cardNumber) === norm(draft.cardNumber) &&
-        norm(c.parallel) === norm(draft.parallel) &&
+        normNum(c.cardNumber) === normNum(draft.cardNumber) &&
+        normParallel(c.parallel) === normParallel(draft.parallel) &&
         Boolean(c.graded) === Boolean(draft.graded) &&
-        norm(c.grade) === norm(draft.grade)
+        normGrade(c.grade) === normGrade(draft.grade)
       );
     }
 
