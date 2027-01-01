@@ -921,9 +921,27 @@
         const { data: sets, error: sErr } = await sb.from('sets').select('id, name').eq('user_id', currentUser.id);
         if (sErr) { console.error('Supabase fetchSets error:', sErr); return null; }
         const idToName = Object.fromEntries((sets || []).map(s => [s.id, s.name]));
-        const [{ data: clRows }, { data: pRows }] = await Promise.all([
-          sb.from('checklist_cards').select('set_id, card_number, player, team, rc'),
-          sb.from('set_parallels').select('set_id, name, print_run, sort_order').order('sort_order')
+
+        const fetchAllRows = async (table, columns, orderBy) => {
+          const pageSize = 1000;
+          let from = 0;
+          let all = [];
+          while (true) {
+            let query = sb.from(table).select(columns).range(from, from + pageSize - 1);
+            if (orderBy) query = query.order(orderBy);
+            const { data, error } = await query;
+            if (error) { console.error(`Supabase fetch ${table} error:`, error); break; }
+            if (!data || !data.length) break;
+            all = all.concat(data);
+            if (data.length < pageSize) break;
+            from += pageSize;
+          }
+          return all;
+        };
+
+        const [clRows, pRows] = await Promise.all([
+          fetchAllRows('checklist_cards', 'set_id, card_number, player, team, rc', 'id'),
+          fetchAllRows('set_parallels', 'set_id, name, print_run, sort_order', 'sort_order')
         ]);
         const cl = {};
         (clRows || []).forEach(r => {
