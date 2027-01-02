@@ -1476,9 +1476,22 @@
               <div><label class="block text-[10px] uppercase theme-text-muted mb-1">Team</label><input name="team" type="text" value="${escapeHtml(card.team || '')}" class="w-full theme-input border rounded-lg px-2 py-1.5" /></div>
             </div>
             <div><label class="block text-[10px] uppercase theme-text-muted mb-1">Set</label><input name="set" type="text" value="${escapeHtml(card.set || '')}" class="w-full theme-input border rounded-lg px-2 py-1.5" /></div>
-            <div class="grid grid-cols-2 gap-2.5">
+            <div class="grid grid-cols-3 gap-2">
               <div><label class="block text-[10px] uppercase theme-text-muted mb-1">Card #</label><input name="cardNumber" type="text" value="${escapeHtml(card.cardNumber || '')}" class="w-full theme-input border rounded-lg px-2 py-1.5 font-mono" /></div>
+              <div>
+                <label class="block text-[10px] uppercase theme-text-muted mb-1">Type</label>
+                <select name="cardType" class="w-full theme-input border rounded-lg px-2 py-1.5">
+                  <option value="Base" ${(card.cardType || 'Base') === 'Base' ? 'selected' : ''}>Base</option>
+                  <option value="Insert" ${card.cardType === 'Insert' ? 'selected' : ''}>Insert</option>
+                  <option value="Autograph" ${card.cardType === 'Autograph' ? 'selected' : ''}>Autograph</option>
+                </select>
+              </div>
               <div><label class="block text-[10px] uppercase theme-text-muted mb-1">Parallel</label><input name="parallel" type="text" value="${escapeHtml(card.parallel || '')}" class="w-full theme-input border rounded-lg px-2 py-1.5" /></div>
+            </div>
+            <div class="grid grid-cols-3 gap-2 items-end">
+              <label class="flex items-center gap-1.5 py-1.5 cursor-pointer"><input name="rc" type="checkbox" ${card.rc ? 'checked' : ''} class="rounded border-slate-300 text-blue-600" /><span>RC</span></label>
+              <div><label class="block text-[10px] uppercase theme-text-muted mb-1">Print Run</label><input name="printRun" type="text" value="${escapeHtml(card.printRun || '')}" class="w-full theme-input border rounded-lg px-2 py-1.5 font-mono" /></div>
+              <div><label class="block text-[10px] uppercase theme-text-muted mb-1">Serial #</label><input name="serialNumber" type="text" value="${escapeHtml(card.serialNumber || '')}" class="w-full theme-input border rounded-lg px-2 py-1.5 font-mono" /></div>
             </div>
             <div class="grid grid-cols-3 gap-2 items-end">
               <label class="flex items-center gap-1.5 py-1.5 cursor-pointer"><input name="rc" type="checkbox" ${card.rc ? 'checked' : ''} class="rounded border-slate-300 text-blue-600" /><span>RC</span></label>
@@ -2741,7 +2754,7 @@
       if (editorMode === 'checklist') {
         editorDraftRows = (checklists[setName] || []).map(r => ({ ...r }));
       } else {
-        editorDraftRows = (parallelsBySet[setName] || []).map(r => ({ ...r }));
+        editorDraftRows = (parallelsBySet[setName] || []).map(r => ({ ...r, originalName: r.name || '' }));
       }
       renderEditorRows();
     }
@@ -2785,6 +2798,16 @@
         saveJson(CHECKLIST_KEY, checklists);
         db.saveChecklist(setName, cleaned);
       } else {
+        // Track renamed parallels so existing cards in this set stay in sync
+        const renameMap = new Map();
+        editorDraftRows.forEach(r => {
+          const oldName = String(r.originalName || '').trim();
+          const newName = String(r.name || '').trim();
+          if (oldName && newName && oldName !== newName) {
+            renameMap.set(oldName.toLowerCase(), newName);
+          }
+        });
+
         const cleaned = editorDraftRows
           .map(r => ({
             name: String(r.name || '').trim(),
@@ -2794,109 +2817,26 @@
         parallelsBySet[setName] = cleaned;
         saveJson(PARALLEL_KEY, parallelsBySet);
         db.saveParallels(setName, cleaned);
+
+        if (renameMap.size > 0) {
+          let updatedCards = false;
+          cards.forEach(c => {
+            if ((c.set || '').trim().toLowerCase() !== setName.toLowerCase()) return;
+            const currentParallel = (c.parallel || '').trim().toLowerCase();
+            if (renameMap.has(currentParallel)) {
+              c.parallel = renameMap.get(currentParallel);
+              db.updateCard(c);
+              updatedCards = true;
+            }
+          });
+          if (updatedCards) {
+            saveJson(STORAGE_KEY, cards);
+          }
+        }
       }
       currentSet = setName;
       editorModal.classList.add('hidden');
       renderSidebarControls();
-      renderTable();
-    });
-
-    // Lightbox close & Front/Back buttons
-    document.getElementById('btn-close-lightbox').addEventListener('click', () => document.getElementById('image-lightbox-modal').classList.add('hidden'));
-    document.getElementById('lightbox-btn-front').addEventListener('click', () => {
-      if (lightboxCard?.frontImage) {
-        lightboxSide = 'front';
-        document.getElementById('lightbox-img').src = lightboxCard.frontImage;
-        syncLightboxButtons();
-      }
-    });
-    document.getElementById('lightbox-btn-back').addEventListener('click', () => {
-      if (lightboxCard?.backImage) {
-        lightboxSide = 'back';
-        document.getElementById('lightbox-img').src = lightboxCard.backImage;
-        syncLightboxButtons();
-      }
-    });
-    document.getElementById('btn-close-sold-modal').addEventListener('click', () => document.getElementById('sold-modal').classList.add('hidden'));
-    document.getElementById('btn-cancel-sold-modal').addEventListener('click', () => document.getElementById('sold-modal').classList.add('hidden'));
-    document.getElementById('sold-form').addEventListener('submit', (e) => {
-      e.preventDefault();
-      if (!soldTargetCard) return;
-      const f = e.target;
-      Object.assign(soldTargetCard, { sold: true, sellPrice: f.sellPrice.value, sellDate: f.sellDate.value, sellLocation: f.sellLocation.value.trim(), sellNotes: f.sellNotes.value.trim() });
-      saveJson(STORAGE_KEY, cards); db.updateCard(soldTargetCard); document.getElementById('sold-modal').classList.add('hidden'); renderTable(); renderDetailPanel();
-    });
-
-    // eBay Listing Draft Modal
-    const ebayModal = document.getElementById('ebay-modal');
-    const buildEbayTitle = (c) => [
-      c.set,
-      c.player,
-      c.cardNumber ? '#' + c.cardNumber : '',
-      c.parallel,
-      c.rc ? 'RC' : '',
-      c.serialNumber || (c.printRun ? '/' + c.printRun : ''),
-      c.graded ? (c.grade || 'Graded') : ''
-    ].filter(Boolean).join(' ').slice(0, 80);
-
-    const buildEbayDesc = (c) => [
-      `${c.player}${c.team ? ' — ' + c.team : ''}`,
-      c.set ? `Set: ${c.set}` : '',
-      c.cardNumber ? `Card #: ${c.cardNumber}` : '',
-      c.parallel ? `Parallel: ${c.parallel}` : '',
-      c.serialNumber ? `Serial #: ${c.serialNumber}` : (c.printRun ? `Print Run: /${c.printRun}` : ''),
-      c.graded ? `Grade: ${c.grade || 'Graded'}${c.certNumber ? ' (Cert #' + c.certNumber + ')' : ''}` : 'Condition: Raw',
-      c.conditionNotes ? `Notes: ${c.conditionNotes}` : ''
-    ].filter(Boolean).join('\n');
-
-    function openEbayModal(card) {
-      ebayTargetCard = card;
-      document.getElementById('ebay-title-input').value = buildEbayTitle(card);
-      document.getElementById('ebay-price-input').value = card.ebayPrice ?? card.totalPrice ?? '';
-      document.getElementById('ebay-desc-input').value = buildEbayDesc(card);
-      const isListed = card.listedOnEbay ?? true;
-      document.getElementById('ebay-mark-listed').checked = isListed;
-      document.getElementById('ebay-item-number-input').value = card.ebayItemNumber || '';
-      syncModalEbayState();
-      document.getElementById('ebay-copy-status').classList.add('hidden');
-      ebayModal.classList.remove('hidden');
-    }
-
-    const syncModalEbayState = () => {
-      const checked = document.getElementById('ebay-mark-listed').checked;
-      const row = document.getElementById('ebay-modal-item-row');
-      row.classList.toggle('hidden', !checked);
-      row.classList.toggle('flex', checked);
-      const num = document.getElementById('ebay-item-number-input').value.trim();
-      document.getElementById('ebay-modal-open-link').href = num ? 'https://www.ebay.com/itm/' + encodeURIComponent(num) : '#';
-    };
-    document.getElementById('ebay-mark-listed').addEventListener('change', syncModalEbayState);
-    document.getElementById('ebay-item-number-input').addEventListener('input', syncModalEbayState);
-    document.getElementById('ebay-modal-open-link').addEventListener('click', (e) => {
-      if (!document.getElementById('ebay-item-number-input').value.trim()) e.preventDefault();
-    });
-
-    const copyFromInput = (elId, label) => {
-      const el = document.getElementById(elId);
-      el.select();
-      try { document.execCommand('copy'); } catch {}
-      const status = document.getElementById('ebay-copy-status');
-      status.textContent = `${label} copied to clipboard.`;
-      status.classList.remove('hidden');
-    };
-
-    document.getElementById('btn-copy-ebay-title').addEventListener('click', () => copyFromInput('ebay-title-input', 'Title'));
-    document.getElementById('btn-copy-ebay-desc').addEventListener('click', () => copyFromInput('ebay-desc-input', 'Description'));
-    document.getElementById('btn-close-ebay-modal').addEventListener('click', () => ebayModal.classList.add('hidden'));
-    document.getElementById('btn-cancel-ebay-modal').addEventListener('click', () => ebayModal.classList.add('hidden'));
-    document.getElementById('btn-save-ebay-modal').addEventListener('click', () => {
-      if (!ebayTargetCard) return;
-      ebayTargetCard.listedOnEbay = document.getElementById('ebay-mark-listed').checked;
-      ebayTargetCard.ebayItemNumber = document.getElementById('ebay-item-number-input').value.trim();
-      ebayTargetCard.ebayPrice = document.getElementById('ebay-price-input').value;
-      saveJson(STORAGE_KEY, cards);
-      db.updateCard(ebayTargetCard);
-      ebayModal.classList.add('hidden');
       renderTable();
       renderDetailPanel();
     });
