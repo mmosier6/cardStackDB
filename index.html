@@ -349,6 +349,9 @@
         <button id="btn-bulk-merge" type="button" class="hidden px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-semibold transition">
           Merge
         </button>
+        <button id="btn-bulk-delete" type="button" class="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold transition">
+          Delete
+        </button>
         <span id="bulk-toolbar-status" class="hidden text-[11px] font-semibold text-emerald-600"></span>
       </div>
     </main>
@@ -552,14 +555,20 @@
 
   <!-- IMPORT COLLECTION CSV MODAL -->
   <div id="import-csv-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-    <div class="theme-surface border theme-border rounded-xl shadow-2xl w-full max-w-lg p-4 space-y-3 text-xs">
-      <div class="flex items-center justify-between border-b theme-border pb-2">
+    <div class="theme-surface border theme-border rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden text-xs">
+      <div class="px-4 py-3 border-b theme-border flex items-center justify-between shrink-0">
         <h3 class="text-sm font-bold">Import Collection CSV</h3>
         <button id="btn-close-import-csv" type="button" class="text-lg leading-none theme-text-muted">&times;</button>
       </div>
-      <input id="import-csv-file" type="file" accept=".csv,text/csv" class="w-full theme-input border rounded-lg p-2" />
-      <p id="import-csv-preview" class="text-[11px] theme-text-muted">Expected columns: Player, Team, Set, Card #, Parallel, RC, Print Run, Total Price, Quantity, Graded, Grade, Cert #</p>
-      <div class="flex justify-end gap-2 pt-2">
+      <div class="p-4 space-y-3 overflow-y-auto flex-1">
+        <input id="import-csv-file" type="file" accept=".csv,text/csv" class="w-full theme-input border rounded-lg p-2" />
+        <div id="import-csv-mapping-box" class="hidden space-y-2 pt-2 border-t theme-border">
+          <p class="text-[10px] uppercase tracking-wider theme-text-muted font-semibold">Map CSV Columns to Card Details</p>
+          <div id="import-csv-mapping-fields" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2"></div>
+        </div>
+        <p id="import-csv-preview" class="text-[11px] theme-text-muted">Select a CSV file to map its columns to your card details.</p>
+      </div>
+      <div class="px-4 py-3 border-t theme-border flex justify-end gap-2 shrink-0">
         <button id="btn-cancel-import-csv" type="button" class="px-3 py-1.5 rounded-lg border theme-border">Cancel</button>
         <button id="btn-confirm-import-csv" type="button" class="px-4 py-1.5 rounded-lg bg-blue-600 text-white font-semibold">Import</button>
       </div>
@@ -1930,6 +1939,34 @@
       renderTable();
     });
 
+    document.getElementById('select-all-cards')?.addEventListener('change', (e) => {
+      const visibleIds = getFilteredCards().map(c => c.id);
+      if (e.target.checked) {
+        visibleIds.forEach(id => bulkSelectedIds.add(id));
+      } else {
+        visibleIds.forEach(id => bulkSelectedIds.delete(id));
+      }
+      renderTable();
+    });
+
+    document.getElementById('btn-bulk-delete')?.addEventListener('click', async () => {
+      if (!bulkSelectedIds.size) return;
+      const toDeleteIds = [...bulkSelectedIds];
+      const deleteSet = new Set(toDeleteIds);
+      cards = cards.filter(c => !deleteSet.has(c.id));
+      if (deleteSet.has(selectedCardId)) {
+        selectedCardId = cards[0]?.id || null;
+      }
+      bulkSelectedIds.clear();
+      saveJson(STORAGE_KEY, cards);
+      for (const id of toDeleteIds) {
+        await db.deleteCard(id);
+      }
+      renderSidebarControls();
+      renderTable();
+      renderDetailPanel();
+    });
+
     document.getElementById('btn-bulk-apply-set')?.addEventListener('click', () => {
       const newSet = document.getElementById('bulk-set-input').value.trim();
       if (!newSet || !bulkSelectedIds.size) return;
@@ -2421,23 +2458,124 @@
 
     // Import CSV Modal
     const importModal = document.getElementById('import-csv-modal');
-    document.getElementById('btn-open-import-csv').addEventListener('click', () => { pendingCsvRows = []; importModal.classList.remove('hidden'); });
+    let pendingImportCsvHeaders = [];
+
+    function renderImportCsvColumnMapper() {
+      const box = document.getElementById('import-csv-mapping-box');
+      const wrap = document.getElementById('import-csv-mapping-fields');
+      if (!box || !wrap) return;
+      if (!pendingImportCsvHeaders.length) {
+        box.classList.add('hidden');
+        return;
+      }
+      box.classList.remove('hidden');
+      const guess = (patterns) => pendingImportCsvHeaders.find(h => patterns.some(p => p.test(h))) || '';
+      const optsHtml = (selected) =>
+        '<option value="">— Skip / Not in CSV —</option>' +
+        pendingImportCsvHeaders.map(h => `<option value="${escapeHtml(h)}" ${h === selected ? 'selected' : ''}>${escapeHtml(h)}</option>`).join('');
+
+      const fields = [
+        { id: 'imp-map-player', label: 'Player *', selected: guess([/player/i, /name/i, /athlete/i]) },
+        { id: 'imp-map-team', label: 'Team', selected: guess([/team/i, /club/i]) },
+        { id: 'imp-map-set', label: 'Set', selected: guess([/^set$/i, /set\s*name/i, /product/i, /brand/i]) },
+        { id: 'imp-map-card-number', label: 'Card #', selected: guess([/^card\s*#?$/i, /cardnumber/i, /^number$/i, /^#$/]) },
+        { id: 'imp-map-card-type', label: 'Type', selected: guess([/^type$/i, /card\s*type/i, /cardtype/i]) },
+        { id: 'imp-map-parallel', label: 'Parallel', selected: guess([/parallel/i, /variation/i, /refractor/i, /insert/i]) },
+        { id: 'imp-map-rc', label: 'RC (Rookie)', selected: guess([/^rc$/i, /rookie/i]) },
+        { id: 'imp-map-print-run', label: 'Print Run', selected: guess([/print\s*run/i, /printrun/i, /numbered/i, /\//]) },
+        { id: 'imp-map-serial', label: 'Serial #', selected: guess([/serial/i]) },
+        { id: 'imp-map-total-price', label: 'Total Price', selected: guess([/total\s*price/i, /price/i, /cost/i, /paid/i]) },
+        { id: 'imp-map-quantity', label: '# Qty', selected: guess([/quantity/i, /^qty$/i, /count/i]) },
+        { id: 'imp-map-graded', label: 'Graded', selected: guess([/^graded$/i, /slab/i]) },
+        { id: 'imp-map-grade', label: 'Grade', selected: guess([/^grade$/i, /psa|bgs|sgc/i]) },
+        { id: 'imp-map-cert', label: 'Cert #', selected: guess([/cert/i]) },
+        { id: 'imp-map-asking-price', label: 'Asking Price', selected: guess([/asking/i, /list\s*price/i]) },
+        { id: 'imp-map-rainbow', label: 'Rainbow', selected: guess([/rainbow/i]) },
+        { id: 'imp-map-notes', label: 'Condition Notes', selected: guess([/notes/i, /condition/i, /comment/i]) }
+      ];
+
+      wrap.innerHTML = fields.map(f => `
+        <div>
+          <label for="${f.id}" class="block text-[10px] uppercase tracking-wider theme-text-muted mb-1">${f.label}</label>
+          <select id="${f.id}" class="w-full theme-input border rounded-lg px-2 py-1.5 text-[11px]">
+            ${optsHtml(f.selected)}
+          </select>
+        </div>
+      `).join('');
+    }
+
+    document.getElementById('btn-open-import-csv').addEventListener('click', () => {
+      pendingCsvRows = [];
+      pendingImportCsvHeaders = [];
+      document.getElementById('import-csv-file').value = '';
+      document.getElementById('import-csv-preview').textContent = 'Select a CSV file to map its columns to your card details.';
+      renderImportCsvColumnMapper();
+      importModal.classList.remove('hidden');
+    });
     document.getElementById('btn-close-import-csv').addEventListener('click', () => importModal.classList.add('hidden'));
     document.getElementById('btn-cancel-import-csv').addEventListener('click', () => importModal.classList.add('hidden'));
     document.getElementById('import-csv-file').addEventListener('change', async (e) => {
       const f = e.target.files?.[0]; if (!f) return;
       pendingCsvRows = parseCsv(await f.text());
-      document.getElementById('import-csv-preview').textContent = `Ready to import ${pendingCsvRows.length} rows.`;
+      pendingImportCsvHeaders = pendingCsvRows.length ? Object.keys(pendingCsvRows[0]) : [];
+      document.getElementById('import-csv-preview').textContent = pendingCsvRows.length
+        ? `Ready to import ${pendingCsvRows.length} rows from ${f.name}. Review the column mapping above.`
+        : `Loaded ${f.name}, but no data rows were found.`;
+      renderImportCsvColumnMapper();
     });
-    document.getElementById('btn-confirm-import-csv').addEventListener('click', () => {
-      pendingCsvRows.forEach((r, i) => cards.unshift({
-        id: 'csv-' + Date.now() + '-' + i, player: r.player || 'Unknown', team: r.team || '', set: r.set || '',
-        cardNumber: r['card #'] || r.cardnumber || '', parallel: r.parallel || '', rc: /^(1|true|yes|y)$/i.test(r.rc || ''),
-        printRun: r['print run'] || r.printrun || '', serialNumber: '', totalPrice: Number(r['total price'] || r.price) || 0,
-        quantity: Math.max(1, Number(r.quantity || r.qty) || 1), graded: /^(1|true|yes|y)$/i.test(r.graded || ''),
-        grade: r.grade || '', certNumber: r['cert #'] || r.certnumber || '', rainbow: '', conditionNotes: r.notes || '', purchaseDates: [], frontImage: '', backImage: ''
-      }));
-      saveJson(STORAGE_KEY, cards); importModal.classList.add('hidden'); renderSidebarControls(); renderTable(); renderDetailPanel();
+    document.getElementById('btn-confirm-import-csv').addEventListener('click', async () => {
+      if (!pendingCsvRows.length) return;
+      const previewEl = document.getElementById('import-csv-preview');
+      const btn = document.getElementById('btn-confirm-import-csv');
+      const getVal = (row, id) => {
+        const col = document.getElementById(id)?.value || '';
+        return col ? String(row[col] ?? '').trim() : '';
+      };
+
+      btn.disabled = true;
+      if (previewEl) previewEl.textContent = `Saving ${pendingCsvRows.length} cards to database...`;
+
+      const imported = [];
+      for (let i = 0; i < pendingCsvRows.length; i++) {
+        const r = pendingCsvRows[i];
+        const rawAsking = getVal(r, 'imp-map-asking-price').replace(/[$,]/g, '');
+        const rawPrice = getVal(r, 'imp-map-total-price').replace(/[$,]/g, '');
+        const draft = {
+          id: 'csv-' + Date.now() + '-' + i,
+          player: getVal(r, 'imp-map-player') || 'Unknown',
+          team: getVal(r, 'imp-map-team'),
+          set: getVal(r, 'imp-map-set'),
+          cardNumber: getVal(r, 'imp-map-card-number'),
+          cardType: getVal(r, 'imp-map-card-type') || 'Base',
+          parallel: getVal(r, 'imp-map-parallel'),
+          rc: /^(1|true|yes|y|rc)$/i.test(getVal(r, 'imp-map-rc')),
+          printRun: getVal(r, 'imp-map-print-run'),
+          serialNumber: getVal(r, 'imp-map-serial'),
+          totalPrice: Number(rawPrice) || 0,
+          quantity: Math.max(1, Number(getVal(r, 'imp-map-quantity')) || 1),
+          graded: /^(1|true|yes|y)$/i.test(getVal(r, 'imp-map-graded')) || Boolean(getVal(r, 'imp-map-grade')),
+          grade: getVal(r, 'imp-map-grade'),
+          certNumber: getVal(r, 'imp-map-cert'),
+          askingPrice: rawAsking !== '' && Number.isFinite(Number(rawAsking)) ? Number(rawAsking) : '',
+          rainbow: getVal(r, 'imp-map-rainbow'),
+          conditionNotes: getVal(r, 'imp-map-notes'),
+          purchaseDates: [],
+          valueHistory: [],
+          frontImage: '',
+          backImage: ''
+        };
+        const saved = await db.insertCard(draft);
+        imported.push(saved);
+      }
+
+      cards = [...imported.reverse(), ...cards];
+      selectedCardId = cards[0]?.id || null;
+      saveJson(STORAGE_KEY, cards);
+      btn.disabled = false;
+      importModal.classList.add('hidden');
+      renderSidebarControls();
+      renderTable();
+      renderDetailPanel();
     });
 
     // Checklist / Parallels Upload Modal (with column mapping)
