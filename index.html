@@ -2540,16 +2540,26 @@
         const r = pendingCsvRows[i];
         const rawAsking = getVal(r, 'imp-map-asking-price').replace(/[$,]/g, '');
         const rawPrice = getVal(r, 'imp-map-total-price').replace(/[$,]/g, '');
+        const setName = getVal(r, 'imp-map-set');
+        const parallelName = getVal(r, 'imp-map-parallel');
+        let printRun = getVal(r, 'imp-map-print-run');
+        if (!printRun && setName && parallelName) {
+          const pList = parallelsBySet[setName]
+            || Object.entries(parallelsBySet).find(([k]) => k.toLowerCase() === setName.toLowerCase())?.[1]
+            || [];
+          const pMatch = pList.find(p => (p.name || '').trim().toLowerCase() === parallelName.toLowerCase());
+          if (pMatch?.printRun) printRun = pMatch.printRun;
+        }
         const draft = {
           id: 'csv-' + Date.now() + '-' + i,
           player: getVal(r, 'imp-map-player') || 'Unknown',
           team: getVal(r, 'imp-map-team'),
-          set: getVal(r, 'imp-map-set'),
+          set: setName,
           cardNumber: getVal(r, 'imp-map-card-number'),
           cardType: getVal(r, 'imp-map-card-type') || 'Base',
-          parallel: getVal(r, 'imp-map-parallel'),
+          parallel: parallelName,
           rc: /^(1|true|yes|y|rc)$/i.test(getVal(r, 'imp-map-rc')),
-          printRun: getVal(r, 'imp-map-print-run'),
+          printRun,
           serialNumber: getVal(r, 'imp-map-serial'),
           totalPrice: Number(rawPrice) || 0,
           quantity: Math.max(1, Number(getVal(r, 'imp-map-quantity')) || 1),
